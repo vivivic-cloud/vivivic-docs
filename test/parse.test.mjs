@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseBatch, classify, parseDate, parseDocNo, buildBatches, parseVendor, glossCJK, readCipl, batchFromPath, subdirOf, readBrief, readItems, readPdfItems, 코드열쇠, 밑줄보기, 제품줄인가, orderIds, 올릴이름, 파일째공유되나, PDF로바꿀꼴, 다음차수, 임시발주묶기, 판날짜, 수정차례 } from '../js/parse.js';
+import { parseBatch, classify, parseDate, parseDocNo, buildBatches, parseVendor, glossCJK, readCipl, batchFromPath, subdirOf, readBrief, readItems, readPdfItems, 코드열쇠, 밑줄보기, 제품줄인가, orderIds, 올릴이름, 파일째공유되나, PDF로바꿀꼴, 다음차수, 임시발주묶기, 판날짜, 수정차례, 도면인가, DRAWING, summarize } from '../js/parse.js';
 
 /** 실제 드라이브 `중국/제헤우드/` 폴더에서 가져온 파일명입니다. */
 const REAL = [
@@ -1106,4 +1106,46 @@ test('수정차례 — 차수의 「N차」 를 수정 차례로 읽지 않는�
   assert.equal(수정차례('HPC-26-13차~16차 수정_20260513.pdf'), 1);
   assert.ok(수정차례('HPC-26-19차(2차 수정_최종)_20260528.pdf') > 2);
   assert.equal(수정차례('AMT(ZH)26-22 Ordersheet_수정-추가 (2026.10.08).pdf'), 1);
+});
+
+test('도면인가 — CAD 확장자 · 이름의 도면·图纸·drawing · 차수 폴더 밑 도면 폴더', () => {
+  assert.equal(도면인가('책장 A.dwg'), true);
+  assert.equal(도면인가('shelf.DXF'), true);
+  assert.equal(도면인가('model.skp'), true);
+  assert.equal(도면인가('가나 책장 도면.pdf'), true);
+  assert.equal(도면인가('书架图纸.pdf'), true);
+  assert.equal(도면인가('ABC_drawing_v2.pdf'), true);
+  assert.equal(도면인가('Drawings.jpg'), true);
+  assert.equal(도면인가('withdrawing.pdf'), false);
+  assert.equal(도면인가('TalkFile_AMT(ZH)26-18 Ordersheet_20260730.pdf'), false);
+  assert.equal(도면인가('a.pdf', '가나/Zh-26-30/도면/a.pdf'), true);
+  assert.equal(도면인가('a.pdf', '가나/Zh-26-30/a.pdf'), false);
+  // 거래처 폴더 바로 밑(차수 밖) 도면 폴더는 차수가 아니라 안 봅니다.
+  assert.equal(도면인가('a.pdf', '가나/05_도면/a.pdf'), false);
+});
+
+test('buildBatches — 도면은 도면관리 칸에만, 7단계·검수·샘플에 안 섞인다', () => {
+  const f = (name, path) => ({ name, path, vendor: '가나', size: 1, mtime: 0 });
+  const { batches } = buildBatches([
+    f('AMT(ZH)26-30 Ordersheet.pdf', '가나/Zh-26-30/AMT(ZH)26-30 Ordersheet.pdf'),
+    f('AMT(ZH)26-30 Ordersheet 도면.pdf', '가나/Zh-26-30/AMT(ZH)26-30 Ordersheet 도면.pdf'),
+    f('책장.dwg', '가나/Zh-26-30/책장.dwg'),
+    f('IMG_1.jpg', '가나/Zh-26-30/도면/IMG_1.jpg'),
+    f('图纸.pdf', '가나/Zh-26-30/샘플/图纸.pdf'),
+    f('IMG_2.jpg', '가나/Zh-26-30/IMG_2.jpg'),
+  ]);
+  const b = batches.find((x) => x.batch === '26-30');
+  assert.equal(b.drawing.key, DRAWING.key);
+  assert.deepEqual(b.drawing.docs.map((d) => d.name).sort(), ['AMT(ZH)26-30 Ordersheet 도면.pdf', 'IMG_1.jpg', '图纸.pdf', '책장.dwg'].sort());
+  assert.deepEqual(b.stages.find((s) => s.key === 'order').docs.map((d) => d.name), ['AMT(ZH)26-30 Ordersheet.pdf']);
+  assert.deepEqual(b.stages.find((s) => s.key === 'loading').docs.map((d) => d.name), ['IMG_2.jpg']);
+  assert.equal(b.sub.find((s) => s.key === 'sample').docs.length, 0);
+  // 7단계 진행에는 안 셉니다 — 발주서·상차 둘.
+  assert.equal(b.done, 2);
+});
+
+test('summarize — 빈 차수에도 도면관리 칸이 있다', () => {
+  const b = summarize({ id: '가나::26-31', vendor: '가나', batch: '26-31', year: 26, no: 31, docs: [] });
+  assert.deepEqual(b.drawing.docs, []);
+  assert.equal(b.drawing.label, '도면관리');
 });

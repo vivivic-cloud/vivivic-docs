@@ -27,6 +27,10 @@ export const SUBDIRS = [
   { key: 'sample', label: '샘플', dir: '샘플' },
 ];
 
+/** 도면관리 — 차수 서랍에 따로 서는 칸(사장님 11-24). 7단계 진행에는 안 셉니다.
+    도면으로 잡힌 파일은 다른 칸(발주서·검수·샘플…)에 안 들어가고 여기에만 섭니다. */
+export const DRAWING = { key: 'drawing', label: '도면관리' };
+
 export const STAGE_BY_KEY = Object.fromEntries(STAGES.map((s) => [s.key, s]));
 
 /** 카카오톡 다운로드 접두사, 중복 확장자 등을 걷어냅니다. */
@@ -83,6 +87,19 @@ const KIND_EXT = {
 const EXT_KIND = new Map(
   Object.entries(KIND_EXT).flatMap(([k, list]) => list.map((e) => [e, k]))
 );
+
+/* 도면 — CAD 확장자이거나, 이름(또는 차수 폴더 밑 폴더 이름)에 도면·图纸·drawing.
+   이름에 「도면」 이 든 것은 예전엔 제품개발(dev)로 갔습니다. */
+const 도면말 = /도면|图纸|圖紙|(?<![A-Za-z])drawings?(?![A-Za-z])/i;
+export function 도면인가(rawName, path = '') {
+  const n = normalizeName(rawName);
+  if (KIND_EXT.cad.includes(extOf(n))) return true;
+  if (도면말.test(n)) return true;
+  // 차수 폴더 아래 폴더 이름 — 「Zh-26-30/도면/a.pdf」. 거래처·차수 폴더 이름 자체는 안 봅니다.
+  const 폴더 = String(path).split('/').slice(0, -1);
+  const 차 = 폴더.findIndex((x, i) => i > 0 && parseBatch(x.replace(/_/g, '-').replace(/(^|[^\d])20(2[4-9])\s*-/g, '$1$2-')));
+  return 차 >= 0 && 폴더.slice(차 + 1).some((x) => 도면말.test(x.normalize('NFC')));
+}
 
 /** 파일 이름 → 갈래. 어디에도 안 맞으면 'etc'(기타) 입니다. 빠지는 파일은 없습니다. */
 export function kindOf(rawName) {
@@ -1180,6 +1197,8 @@ export function buildBatches(files, rules = [], 단서 = {}, 구성일 = {}) {
     // 검수·샘플 폴더에 든 것은 이름이 무엇이든 그 칸입니다. 사진이 상차로 새지 않습니다.
     const sub = subdirOf(f.path);
     if (sub) cls = { key: sub.key, stage: null, why: `${sub.label} 폴더` };
+    // 도면은 어느 칸보다 먼저 — 도면 PDF 가 발주서 칸에, 도면 그림이 검수·샘플에 섞이지 않게.
+    if (도면인가(f.name, f.path)) cls = { key: DRAWING.key, stage: null, why: '도면' };
 
     const named = parseVendor(f.name, vendors, f);
     let doc = {
@@ -1346,6 +1365,7 @@ export function summarize(raw) {
   }));
   const aside = ASIDE.map((a) => ({ ...a, docs: b.docs.filter((d) => d.stageKey === a.key) }));
   const sub = SUBDIRS.map((x) => ({ ...x, docs: b.docs.filter((d) => d.stageKey === x.key) }));
+  const drawing = { ...DRAWING, docs: b.docs.filter((d) => d.stageKey === DRAWING.key) };
 
   const done = stages.filter((s) => s.docs.length > 0).length;
   const issues = findIssues(b, stages);
@@ -1359,6 +1379,7 @@ export function summarize(raw) {
     stages,
     aside,
     sub,
+    drawing,
     done,
     total: STAGES.length,
     percent: Math.round((done / STAGES.length) * 100),

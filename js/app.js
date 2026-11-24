@@ -2272,6 +2272,17 @@ function renderDrawer(id) {
         </ol>
       </section>
 
+      ${b.임시 || !b.drawing ? '' : `<section data-drawing>
+        <h3 class="text-[12px] font-bold text-faint tracking-wide mb-3">${esc(b.drawing.label)}</h3>
+        <div class="rounded-lg ${b.drawing.docs.length ? '' : 'opacity-60'}">
+          <div class="flex items-center gap-2.5 px-3 py-2">
+            <span class="text-[13px] font-semibold">도면</span>
+            <span class="ml-auto text-[11px] text-faint font-semibold whitespace-nowrap">${b.drawing.docs.length ? `${b.drawing.docs.length}건` : '없음'}</span>
+          </div>
+          ${b.drawing.docs.length ? `<ul class="px-3 pb-2 space-y-1.5">${((diffs = new Map()), b.drawing.docs.map((d) => docLink(d)).join(''))}</ul>` : ''}
+        </div>
+      </section>`}
+
       ${b.aside.some((a) => a.docs.length) ? `
         <section>
           <h3 class="text-[12px] font-bold text-faint tracking-wide mb-3">그 밖의 자료</h3>
@@ -2527,7 +2538,7 @@ const 거래처박스 = () =>
                파서에는 아직 '샘플' 갈래가 없어 여기서만 같이 봅니다 — 판정 규칙은
                건드리지 않았습니다.
    미확인    : 그 거래처 것으로는 보이는데 위에 안 드는 나머지 전부. 흘리지 않습니다. */
-const isDevDoc = (d) => d.stageKey === 'dev' || /샘플|sample/i.test(`${d.display ?? ''} ${d.name ?? ''}`);
+const isDevDoc = (d) => d.stageKey === 'dev' || d.stageKey === 'drawing' || /샘플|sample/i.test(`${d.display ?? ''} ${d.name ?? ''}`);
 const slimDoc = (d) => ({ path: d.path, name: d.display, date: d.date ?? '', why: d.reason ?? '' });
 
 /* 파일을 다섯 갈래로 나눕니다 — cad · spread · ppt · pdf · 기타.
