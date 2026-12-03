@@ -95,9 +95,17 @@ async function boot() {
     await DB.watchAuth(async (user) => {
       state.user = user;
       if (!user) return showLogin();
-      await 벤더피아문();   // 확장이 깔린 크롬이면 벤더피아에 로그인돼야 엽니다(11-02)
+      try {
+        await 벤더피아문();   // 확장이 깔린 크롬이면 벤더피아에 로그인돼야 엽니다(11-02)
+      } catch (e) {
+        console.error('벤더피아 확인 실패', e);   // 문 때문에 앱이 안 열리면 안 됩니다
+      }
       if (state.user !== user) return;
-      await enterApp(user);
+      try {
+        await enterApp(user);
+      } catch (e) {
+        console.error('앱 열기 실패', e);
+      }
     });
   } catch {
     const err = $('#loginError');
@@ -125,12 +133,10 @@ async function enterApp(user) {
   $('#btnSync').hidden = !FS.supported;
   cloud('연결됨');
 
-  // 이 기기에 폴더 권한이 남아 있으면 파일을 바로 열 수 있습니다
-  if (FS.supported) {
-    const h = await FS.loadHandle().catch(() => null);
-    if (h && (await FS.ensurePermission(h))) state.root = h;
-  }
   renderConnectState();
+  // 이 기기에 폴더 권한이 남아 있으면 파일을 바로 열 수 있습니다.
+  // ⚠ 기다리지 않습니다(12-03) — 이 확인이 안 끝나 듣기가 안 켜지고 본문이 빈 채 멈췄습니다.
+  if (FS.supported) FS.되살리기().then((h) => { if (h && state.user === user) { state.root = h; renderConnectState(); } });
   checkForUpdate();
   askSync();
   // 거래처 단서 — 듣지 않고 열 때 한 번. 못 읽어도 공통 낱말·이름 규칙은 그대로 돕니다.
@@ -145,7 +151,8 @@ async function enterApp(user) {
     DB.watchFiles((files, 캐시) => { state.files = files; state.캐시.files = 캐시; applyParse(); }),
     DB.watchOverlay((ov, 캐시) => {
       state.overlay = ov; state.캐시.overlay = 캐시;
-      state.batches = 빈차수더하기(state.파일차수 ?? []); render(); window.docsHomeRefresh?.();
+      칸그리기('빈 차수', () => { state.batches = 빈차수더하기(state.파일차수 ?? []); });
+      render(); 칸그리기('첫 판', () => window.docsHomeRefresh?.());
       window.docs수량건네기?.().catch(() => {});   // 확정 발주서가 바뀌면 벤더피아로 가는 수량도 바뀝니다
     }),
     DB.watchRules((rules, 캐시) => { state.rules = rules; state.캐시.rules = 캐시; applyParse(); }),
@@ -316,18 +323,20 @@ function cloud(text) {
 }
 
 function applyParse() {
-  const { batches: 낱개, unassigned, excluded } = buildBatches(state.files, state.rules, state.단서, 구성일);
-  // 내용이 같고 양식만 다른 발주서는 발주서 칸에서 한 판으로 접습니다(11-07, js/match.js 같은발주인가).
-  const batches = 낱개.map(양식묶기);
-  state.파일차수 = batches;
-  state.batches = 빈차수더하기(batches);
-  state.unassigned = unassigned;
-  state.excluded = excluded;
+  칸그리기('판정', () => {
+    const { batches: 낱개, unassigned, excluded } = buildBatches(state.files, state.rules, state.단서, 구성일);
+    // 내용이 같고 양식만 다른 발주서는 발주서 칸에서 한 판으로 접습니다(11-07, js/match.js 같은발주인가).
+    const batches = 낱개.map((b) => 칸그리기(`양식 묶기 ${b.id}`, () => 양식묶기(b)) ?? b);
+    state.파일차수 = batches;
+    state.batches = 빈차수더하기(batches);
+    state.unassigned = unassigned;
+    state.excluded = excluded;
+  });
   const has = state.files.length > 0;
   $('#empty').hidden = has;
   $('#dash').hidden = !has;
   render();
-  window.docsHomeRefresh?.();
+  칸그리기('첫 판', () => window.docsHomeRefresh?.());
   saveKindsIfNew();
   // 차수별 수량을 창고에 얹습니다 — 벤더피아가 읽어 갑니다. 바뀐 것이 없으면 아무 일도 안 합니다.
   window.docs수량건네기?.().catch(() => {});
@@ -543,13 +552,22 @@ function renderFileHits() {
   }
 }
 
+/* 한 칸이 터져도 나머지는 그립니다(12-03). 무엇이 터졌는지는 콘솔에. */
+function 칸그리기(이름, fn) {
+  try {
+    return fn();
+  } catch (e) {
+    console.error(`그리기 실패 · ${이름}`, e);
+  }
+}
+
 function render() {
   if ($('#dash').hidden) return;
-  renderChips();
-  renderFileHits();
-  renderGrid();
-  window.docsHomeRefresh?.();
-  if (state.openId) renderDrawer(state.openId);
+  칸그리기('거래처 칩', renderChips);
+  칸그리기('파일 찾기', renderFileHits);
+  칸그리기('차수 목록', renderGrid);
+  칸그리기('첫 판', () => window.docsHomeRefresh?.());
+  if (state.openId) 칸그리기('차수 서랍', () => renderDrawer(state.openId));
 }
 
 function renderChips() {

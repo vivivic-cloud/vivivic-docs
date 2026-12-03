@@ -46,7 +46,30 @@ export async function ensurePermission(handle, { prompt = false } = {}) {
   return (await handle.requestPermission(opts)) === 'granted';
 }
 
-const SKIP_DIR = /^(\.|_옵시디언$|node_modules$)/;
+/**
+ * 저장해 둔 폴더를 다시 붙입니다 — 권한이 남아 있으면 핸들, 아니면 null.
+ * 늦거나 터져도 null 로 끝납니다. 12-03 사장님 크롬에서 이 확인(IndexedDB)이 안 끝나
+ * 앱 시작이 통째로 멈췄습니다(머리만 나오고 본문 빔). 그래서 시간을 정하고 오류는 콘솔에만.
+ */
+export async function 되살리기({ 늦음 = 3000, load = loadHandle, check = ensurePermission } = {}) {
+  let 시계;
+  const 늦으면 = new Promise((ok) => { 시계 = setTimeout(() => ok('늦음'), 늦음); });
+  try {
+    const h = await Promise.race([load(), 늦으면]);
+    if (h === '늦음') { console.warn('폴더 확인 늦음 — 건너뜀'); return null; }
+    if (!h) return null;
+    const 됨 = await Promise.race([check(h), 늦으면]);
+    if (됨 === '늦음') { console.warn('폴더 권한 확인 늦음 — 건너뜀'); return null; }
+    return 됨 === true ? h : null;
+  } catch (e) {
+    console.warn('폴더 확인 못 함', e);
+    return null;
+  } finally {
+    clearTimeout(시계);
+  }
+}
+
+const SKIP_DIR =/^(\.|_옵시디언$|node_modules$)/;
 const SKIP_FILE = /^(\.|~\$)/;
 
 /**
