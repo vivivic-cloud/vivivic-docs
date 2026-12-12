@@ -1,5 +1,5 @@
 import { STAGES, STAGE_BY_KEY, ASIDE, 단서종류, buildBatches, extOf, glossCJK, readCipl, parseBatch, KINDS, kindOf, 제품줄인가, 글귀_, 코드열쇠, 밑줄보기, 올릴이름, 파일째공유되나, PDF로바꿀꼴, SUBDIRS, summarize, 다음차수, batchFromPath, 임시발주묶기 } from './parse.js';
-import { progressWord } from './progress.js';
+import { progressWord, 슬랙상태 } from './progress.js';
 import { itemRows, 맞춰보기, 맞춤판정, 제품차이, 적합성, 차수수량, 발주대조, 벤더피아단품사전, 벤더피아상품연결, 벤더피아맞대기, 이름후보, 찾을이름들, 가격칸, 양식묶기 } from './match.js';
 import { 워크북읽기, 양식분석, 표로양식, 머리기본값, 발주이력, 최근발주표, 담을줄, 직접줄, 직접줄쓰기, 빈직접줄, 줄값, 발주합계, 가격칸키, 칸이름 } from './order.js';
 import { 엑셀표본, 시트표본, 모양읽기, 꼬리값 } from './sheet.js';
@@ -340,6 +340,31 @@ function applyParse() {
   saveKindsIfNew();
   // 차수별 수량을 창고에 얹습니다 — 벤더피아가 읽어 갑니다. 바뀐 것이 없으면 아무 일도 안 합니다.
   window.docs수량건네기?.().catch(() => {});
+  슬랙알리기();
+}
+
+/* 슬랙 서류관리 채널 알림 (12-13) — 판정은 여기(앱)서 하니, 판정한 상태를 `docs_config/슬랙` 한 건에 적고
+   웹앱에 「슬랙」 한 번 부릅니다. 지난번과 견줘 바뀐 차수만 올리는 일·웹훅 주소(스크립트 속성 slackHook)는 서버가 맡습니다.
+   ⚠ 서버 값을 본 뒤에만 · 이 브라우저가 이미 적은 것과 같으면 쓰지도 부르지도 않습니다(쓰기 +1 은 바뀔 때만). */
+let 슬랙시계 = null;
+function 슬랙알리기() {
+  if (state.demo || !state.user) return;
+  if (state.캐시.files || state.캐시.rules || state.캐시.단서) return;
+  clearTimeout(슬랙시계);
+  슬랙시계 = setTimeout(async () => {
+    try {
+      const 상태 = 슬랙상태(state.파일차수);
+      if (!상태.length) return;
+      const 글 = JSON.stringify(상태);
+      if (localStorage.getItem('슬랙지문') === 글) return;
+      await DB.슬랙상태쓰기(글, state.user?.email);
+      localStorage.setItem('슬랙지문', 글);
+      const url = await DB.syncUrl();
+      if (url) await fetch(url, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ 일: '슬랙' }) });
+    } catch (e) {
+      console.warn('슬랙 알림 실패:', e?.message);
+    }
+  }, 3000);
 }
 
 /* 발주하기로 만든 빈 차수(11-02) — 파일이 아직 없어 buildBatches 에는 안 나옵니다.

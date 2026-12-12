@@ -31,3 +31,24 @@ export function progressWord(b) {
   for (const { key, word } of PROGRESS_WORDS) if (있나(key)) return word;
   return '';
 }
+
+/**
+ * 슬랙에 올릴 차수 상태 — 화면 표기 그대로(거래처 · 차수 · 위 네 마디 · 7단계 칸 이름 · 이상 징후 글).
+ * 빠진 서류는 parse.js findIssues 가 적는 글 가운데 「… 없음」 「… 빔」 만 씁니다.
+ * 서버(sync.gs 슬랙_)가 지난번 것과 견줘 바뀐 차수만 올립니다. 읽기만 하는 셈입니다.
+ */
+export function 슬랙상태(batches) {
+  return (batches ?? [])
+    .filter((b) => b?.id && Array.isArray(b.stages))
+    .map((b) => ({
+      id: b.id,
+      v: b.vendor ?? '',
+      b: b.batch ?? '',
+      w: progressWord(b),
+      n: b.done ?? 0,
+      t: b.total ?? b.stages.length,
+      s: b.stages.filter((s) => (s.docs?.length ?? 0) > 0).map((s) => s.label),
+      i: (b.issues ?? []).filter((x) => x.level === 'warn' && /(없음|빔)$/.test(x.text)).map((x) => x.text),
+    }))
+    .sort((a, b) => a.id.localeCompare(b.id));
+}

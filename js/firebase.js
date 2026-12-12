@@ -393,6 +393,12 @@ export async function 단품연결쓰기(열쇠, vp, email) {
   await ctx.f.setDoc(ctx.f.doc(col(CONFIG), '단품연결'), { 링크: { [열쇠]: 값 } }, { merge: true });
 }
 
+/* ── 슬랙 알림 (12-13) ─────────────────────────
+   `docs_config/슬랙` 한 건 — { 글: JSON(차수 상태 배열, progress.js 슬랙상태), at, by }. 서버 sync.gs 슬랙_ 이 읽습니다. 듣지 않습니다. */
+export async function 슬랙상태쓰기(글, email) {
+  await ctx.f.setDoc(ctx.f.doc(col(CONFIG), '슬랙'), { 글, at: new Date().toISOString(), by: email ?? '' });
+}
+
 /* ── 대표양식 (11-07) ─────────────────────────
    `docs_config/서류단서` 한 건 — { <거래처>: { 칸: { order|pi|cipl: { file, path, driveId, 낱말: [{ w, 곳, 임시 }] } } } }.
    ⚠ 듣지 않습니다. 앱을 열 때 한 번 읽습니다(읽기 +1). 서버는 안 읽습니다 — 판정은 앱이 합니다. */

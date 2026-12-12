@@ -420,7 +420,7 @@
   <form id="loginForm" class="w-full max-w-[340px] p-8 bg-white border border-line rounded-2xl shadow-sm">
     <div class="flex items-center gap-2 mb-1">
       <span class="font-bold tracking-[.18em] text-[16px]">VIVIVIC</span>
-      <span class="text-[10px] font-bold text-faint bg-chip rounded px-1.5 py-0.5 tracking-wider">v0.123.0</span>
+      <span class="text-[10px] font-bold text-faint bg-chip rounded px-1.5 py-0.5 tracking-wider">v0.124.0</span>
     </div>
     <h1 class="text-[15px] font-bold mb-1">서류관리</h1>
     <p class="text-[12px] text-muted mb-6">에이엠티 앱과 같은 계정</p>
@@ -461,7 +461,7 @@
   <div id="topbar" class="max-w-[1400px] mx-auto px-6 h-[65px] flex items-center gap-6">
     <div class="flex items-center gap-2 shrink-0">
       <span class="font-bold tracking-[.18em] text-[17px]">VIVIVIC</span>
-      <span class="text-[10px] font-bold text-faint bg-chip rounded px-1.5 py-0.5 tracking-wider">v0.123.0</span>
+      <span class="text-[10px] font-bold text-faint bg-chip rounded px-1.5 py-0.5 tracking-wider">v0.124.0</span>
     </div>
 
     <nav class="flex items-center gap-1 text-[13px] font-bold">
@@ -2881,7 +2881,28 @@ function progressWord(b) {
   return '';
 }
 
-return { PROGRESS_WORDS, progressWord };
+/**
+ * 슬랙에 올릴 차수 상태 — 화면 표기 그대로(거래처 · 차수 · 위 네 마디 · 7단계 칸 이름 · 이상 징후 글).
+ * 빠진 서류는 parse.js findIssues 가 적는 글 가운데 「… 없음」 「… 빔」 만 씁니다.
+ * 서버(sync.gs 슬랙_)가 지난번 것과 견줘 바뀐 차수만 올립니다. 읽기만 하는 셈입니다.
+ */
+function 슬랙상태(batches) {
+  return (batches ?? [])
+    .filter((b) => b?.id && Array.isArray(b.stages))
+    .map((b) => ({
+      id: b.id,
+      v: b.vendor ?? '',
+      b: b.batch ?? '',
+      w: progressWord(b),
+      n: b.done ?? 0,
+      t: b.total ?? b.stages.length,
+      s: b.stages.filter((s) => (s.docs?.length ?? 0) > 0).map((s) => s.label),
+      i: (b.issues ?? []).filter((x) => x.level === 'warn' && /(없음|빔)$/.test(x.text)).map((x) => x.text),
+    }))
+    .sort((a, b) => a.id.localeCompare(b.id));
+}
+
+return { PROGRESS_WORDS, progressWord, 슬랙상태 };
 })();
 const MATCH = (() => {
 const { 코드열쇠, 제품줄인가, 판날짜, 수정차례, 코드머리, 품번머리, 품번칸되나 } = PARSE;
@@ -5754,6 +5775,12 @@ async function 단품연결쓰기(열쇠, vp, email) {
   await ctx.f.setDoc(ctx.f.doc(col(CONFIG), '단품연결'), { 링크: { [열쇠]: 값 } }, { merge: true });
 }
 
+/* ── 슬랙 알림 (12-13) ─────────────────────────
+   `docs_config/슬랙` 한 건 — { 글: JSON(차수 상태 배열, progress.js 슬랙상태), at, by }. 서버 sync.gs 슬랙_ 이 읽습니다. 듣지 않습니다. */
+async function 슬랙상태쓰기(글, email) {
+  await ctx.f.setDoc(ctx.f.doc(col(CONFIG), '슬랙'), { 글, at: new Date().toISOString(), by: email ?? '' });
+}
+
 /* ── 대표양식 (11-07) ─────────────────────────
    `docs_config/서류단서` 한 건 — { <거래처>: { 칸: { order|pi|cipl: { file, path, driveId, 낱말: [{ w, 곳, 임시 }] } } } }.
    ⚠ 듣지 않습니다. 앱을 열 때 한 번 읽습니다(읽기 +1). 서버는 안 읽습니다 — 판정은 앱이 합니다. */
@@ -5856,10 +5883,10 @@ async function 작업적기(글) {
   await ctx.f.addDoc(col(기록칸), { ...글, at: ctx.f.serverTimestamp() });
 }
 
-return { APP_ID, CONFIG, FILES, OVERLAY, QUOTES, RULES, authMessage, fileKey, idToken, init, overlayKey, replaceFiles, saveCipl, saveKinds, saveLoading, saveOverlay, saveRules, signIn, signOut, syncUrl, watchAuth, watchBoxes, watchFiles, watchKinds, watchLoading, watchOverlay, watchQuotes, watchRules, 가격보기읽기, 기록칸, 단품연결쓰기, 단품연결읽기, 발주양식쓰기, 발주양식읽기, 발주함쓰기, 발주함읽기, 발주함칸, 벤더피아단품목록, 벤더피아상품목록, 벤더피아줄벗기기, 서류단서쓰기, 서류단서읽기, 수량열쇠, 수량올리기, 수량칸, 양식칸, 임시모음, 임시읽기, 작업적기 };
+return { APP_ID, CONFIG, FILES, OVERLAY, QUOTES, RULES, authMessage, fileKey, idToken, init, overlayKey, replaceFiles, saveCipl, saveKinds, saveLoading, saveOverlay, saveRules, signIn, signOut, syncUrl, watchAuth, watchBoxes, watchFiles, watchKinds, watchLoading, watchOverlay, watchQuotes, watchRules, 가격보기읽기, 기록칸, 단품연결쓰기, 단품연결읽기, 발주양식쓰기, 발주양식읽기, 발주함쓰기, 발주함읽기, 발주함칸, 벤더피아단품목록, 벤더피아상품목록, 벤더피아줄벗기기, 서류단서쓰기, 서류단서읽기, 수량열쇠, 수량올리기, 수량칸, 슬랙상태쓰기, 양식칸, 임시모음, 임시읽기, 작업적기 };
 })();
 const { STAGES, STAGE_BY_KEY, ASIDE, 단서종류, buildBatches, extOf, glossCJK, readCipl, parseBatch, KINDS, kindOf, 제품줄인가, 글귀_, 코드열쇠, 밑줄보기, 올릴이름, 파일째공유되나, PDF로바꿀꼴, SUBDIRS, summarize, 다음차수, batchFromPath, 임시발주묶기 } = PARSE;
-const { progressWord } = PROGRESS;
+const { progressWord, 슬랙상태 } = PROGRESS;
 const { itemRows, 맞춰보기, 맞춤판정, 제품차이, 적합성, 차수수량, 발주대조, 벤더피아단품사전, 벤더피아상품연결, 벤더피아맞대기, 이름후보, 찾을이름들, 가격칸, 양식묶기 } = MATCH;
 const { 워크북읽기, 양식분석, 표로양식, 머리기본값, 발주이력, 최근발주표, 담을줄, 직접줄, 직접줄쓰기, 빈직접줄, 줄값, 발주합계, 가격칸키, 칸이름 } = ORDER;
 const { 엑셀표본, 시트표본, 모양읽기, 꼬리값 } = SHEET;
@@ -6205,6 +6232,31 @@ function applyParse() {
   saveKindsIfNew();
   // 차수별 수량을 창고에 얹습니다 — 벤더피아가 읽어 갑니다. 바뀐 것이 없으면 아무 일도 안 합니다.
   window.docs수량건네기?.().catch(() => {});
+  슬랙알리기();
+}
+
+/* 슬랙 서류관리 채널 알림 (12-13) — 판정은 여기(앱)서 하니, 판정한 상태를 `docs_config/슬랙` 한 건에 적고
+   웹앱에 「슬랙」 한 번 부릅니다. 지난번과 견줘 바뀐 차수만 올리는 일·웹훅 주소(스크립트 속성 slackHook)는 서버가 맡습니다.
+   ⚠ 서버 값을 본 뒤에만 · 이 브라우저가 이미 적은 것과 같으면 쓰지도 부르지도 않습니다(쓰기 +1 은 바뀔 때만). */
+let 슬랙시계 = null;
+function 슬랙알리기() {
+  if (state.demo || !state.user) return;
+  if (state.캐시.files || state.캐시.rules || state.캐시.단서) return;
+  clearTimeout(슬랙시계);
+  슬랙시계 = setTimeout(async () => {
+    try {
+      const 상태 = 슬랙상태(state.파일차수);
+      if (!상태.length) return;
+      const 글 = JSON.stringify(상태);
+      if (localStorage.getItem('슬랙지문') === 글) return;
+      await DB.슬랙상태쓰기(글, state.user?.email);
+      localStorage.setItem('슬랙지문', 글);
+      const url = await DB.syncUrl();
+      if (url) await fetch(url, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ 일: '슬랙' }) });
+    } catch (e) {
+      console.warn('슬랙 알림 실패:', e?.message);
+    }
+  }, 3000);
 }
 
 /* 발주하기로 만든 빈 차수(11-02) — 파일이 아직 없어 buildBatches 에는 안 나옵니다.

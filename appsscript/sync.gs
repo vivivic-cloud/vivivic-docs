@@ -765,6 +765,7 @@ function doPost(e) {
         : (req && /^견적(목록|읽기)$/.test(String(req['일']))) ? 견적_(req)
         : (req && /^(서랍확인|올리기|양식올리기)$/.test(String(req['일']))) ? 서랍_(req)
         : (req && /^차수(목록|만들기)$/.test(String(req['일']))) ? 발주하기_(req)
+        : (req && req['일'] === '슬랙') ? 슬랙_()
         : 파일내주기_(req);
   } catch (err) {
     out = { ok: false, why: 'bad' };
@@ -2881,4 +2882,85 @@ function 보링올라간것_() {
     pageToken = body.nextPageToken || '';
   } while (pageToken);
   return out;
+}
+
+
+/* ── 슬랙 서류관리 채널 알림 (12-13) ─────────────────────
+   판정은 앱(parse.js)이 합니다. 앱이 판정한 차수 상태를 docs_config/슬랙 한 건(글 = JSON)에 적고 「슬랙」 으로 부르면,
+   여기서 지난번 올린 상태(스크립트 속성 slk~<차수 id>)와 견줘 **바뀐 차수만** Incoming Webhook 으로 올립니다.
+   웹훅 주소는 스크립트 속성 slackHook — 깃에 두지 않습니다. 비어 있으면 아무것도 안 올리고 지난 상태도 안 적습니다.
+   속성에 지난 상태가 하나도 없으면(처음 연결) 차수마다 올리지 않고 정리 한 줄만 올립니다.
+   읽는 것은 앱이 적은 글뿐이라 누가 불러도 그 글 밖의 말은 못 올립니다. */
+const 슬랙앞_ = 'slk~';
+const 슬랙최대_ = 20;   // 한 번에 올리는 차수 — 넘으면 「외 n」
+
+function 슬랙_() {
+  const props = PropertiesService.getScriptProperties();
+  const hook = String(props.getProperty('slackHook') || '');
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) return { ok: false, why: 'busy' };
+  try {
+    const res = UrlFetchApp.fetch(BASE + '/' + CONFIG + '/' + encodeURIComponent('슬랙'), {
+      headers: { Authorization: 'Bearer ' + token_() }, muteHttpExceptions: true,
+    });
+    if (res.getResponseCode() !== 200) return { ok: false, why: 'read' };
+    const 지금 = JSON.parse(글칸_(JSON.parse(res.getContentText()).fields, '글') || '[]');
+    if (!hook) return { ok: false, why: 'off', n: 지금.length };
+    const 전 = {};
+    const 모든 = props.getProperties();
+    Object.keys(모든).forEach(function (k) { if (k.indexOf(슬랙앞_) === 0) 전[k.slice(슬랙앞_.length)] = JSON.parse(모든[k]); });
+    const 처음 = !Object.keys(전).length;
+    const 글 = 처음 ? 슬랙정리글_(지금) : 슬랙글_(전, 지금);
+    if (글) {
+      const r = UrlFetchApp.fetch(hook, { method: 'post', contentType: 'application/json', payload: JSON.stringify({ text: 글 }), muteHttpExceptions: true });
+      if (r.getResponseCode() !== 200) return { ok: false, why: 'post', code: r.getResponseCode() };
+    }
+    const 새 = {};
+    지금.forEach(function (b) { 새[슬랙앞_ + b.id] = JSON.stringify(슬랙열쇠_(b)); });
+    Object.keys(전).forEach(function (id) { if (!새[슬랙앞_ + id]) props.deleteProperty(슬랙앞_ + id); });
+    props.setProperties(새);
+    return { ok: true, sent: !!글, n: 지금.length };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** 견줄 것만 — 거래처·차수 이름은 글에만 씁니다. */
+function 슬랙열쇠_(b) { return { s: b.s || [], i: b.i || [], w: b.w || '' }; }
+
+function 슬랙머리_(b) {
+  return '*' + b.v + ' ' + b.b + '*' + (b.w ? ' · ' + b.w : '') + ' · 7단계 진행 ' + b.n + '/' + b.t;
+}
+
+/** 처음 연결 — 정리 한 줄. 차수 수 · 네 마디별 수 · 빠진 서류가 있는 차수 수. */
+function 슬랙정리글_(지금) {
+  if (!지금.length) return '';
+  const 셈 = {};
+  지금.forEach(function (b) { if (b.w) 셈[b.w] = (셈[b.w] || 0) + 1; });
+  const 마디 = ['발주시작', '생산중', '상차완료', '거래완료'].filter(function (w) { return 셈[w]; })
+    .map(function (w) { return w + ' ' + 셈[w]; });
+  const 빔 = 지금.filter(function (b) { return (b.i || []).length; }).length;
+  return '서류관리 · 차수 ' + 지금.length + (마디.length ? ' · ' + 마디.join(' · ') : '') + (빔 ? ' · ⚠ ' + 빔 : '');
+}
+
+/** 바뀐 차수마다 한두 줄 — 머리 + 새로 찬 칸(+)·빠진 칸(−) / 새로 생긴 빠진 서류(⚠). 바뀐 게 없으면 빈 글자. */
+function 슬랙글_(전, 지금) {
+  const 줄 = [];
+  let 넘침 = 0;
+  지금.forEach(function (b) {
+    const 앞 = 전[b.id];
+    const s = b.s || [], i = b.i || [];
+    const 앞s = 앞 ? 앞.s || [] : [], 앞i = 앞 ? 앞.i || [] : [];
+    const 더 = s.filter(function (x) { return 앞s.indexOf(x) < 0; });
+    const 빠 = 앞s.filter(function (x) { return s.indexOf(x) < 0; });
+    const 새빔 = i.filter(function (x) { return 앞i.indexOf(x) < 0; });
+    if (앞 && !더.length && !빠.length && !새빔.length) return;
+    if (!앞 && !s.length && !i.length) return;   // 빈 차수 틀은 안 올립니다
+    if (줄.length >= 슬랙최대_) { 넘침++; return; }
+    const 바뀜 = 더.map(function (x) { return '+' + x; }).concat(빠.map(function (x) { return '−' + x; }));
+    줄.push(슬랙머리_(b) + (바뀜.length ? ' · ' + 바뀜.join(' · ') : '') +
+      (새빔.length ? '\n⚠ ' + 새빔.join(' · ') : ''));
+  });
+  if (넘침) 줄.push('외 ' + 넘침);
+  return 줄.join('\n');
 }
