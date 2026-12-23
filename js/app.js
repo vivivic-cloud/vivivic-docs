@@ -2850,7 +2850,7 @@ function 담당자받기(자료) {
   const 바뀜 = !!자료 !== !!state.담당;
   if (!자료 && !바뀜) return;
   state.담당 = 자료;
-  if (바뀜) { 가격허락 = !!자료; 임시문서.clear(); }
+  if (바뀜) { 가격허락 = !!자료; 임시문서.clear(); 양식들.clear(); if (발주열림() && !발주.바뀜) 발주서열기(발주.원); }   // 발주서도 단가까지 다시 읽음
   파일합치기();
   applyParse();
 }
@@ -3209,7 +3209,7 @@ async function 발주서열기(b) {
   const 틀 = b.새 ? 새차수틀() : b;
   if (!틀?.batch) return toast('차수 꼴 아님');
   const id = 틀.새 ? `${틀.vendor}::${틀.batch}` : 틀.id;
-  const 나 = (발주 = { id, vendor: 틀.vendor, batch: 틀.batch, 제목: 차수이름(틀), 제품들: 발주이력(거래처차수들(틀.vendor)),
+  const 나 = (발주 = { id, 원: b, 돈글: undefined, vendor: 틀.vendor, batch: 틀.batch, 제목: 차수이름(틀), 제품들: 발주이력(거래처차수들(틀.vendor)),
     판: { 줄: [], 머리: {}, 아래: {} }, 양식: 양식들.get(틀.vendor) ?? null, 탭: '제품', 찾기: '', 왜: '', 파일말: '', 읽는중: !state.demo, 시계: 0, 저장수: 0 });
   발주그리기();
   if (!단품표 && !state.demo) 단품표읽기().then(다시그림);
@@ -3221,6 +3221,7 @@ async function 발주서열기(b) {
     const [함, 양식] = await Promise.all([DB.발주함읽기(id), 나.양식 ? null : DB.발주양식읽기(나.vendor)]);
     if (발주 !== 나) return;
     나.읽는중 = false;
+    나.돈글 = 함.돈글;
     if (함.ok && 함.값) 나.판 = { 줄: [], 머리: {}, 아래: {}, ...함.값 };
     if (!함.ok) 나.왜 = `발주함 못 읽음 · ${함.why}`;
     if (양식?.ok && 양식.값) {
@@ -3545,8 +3546,8 @@ async function 발주저장(나) {
   clearTimeout(나.시계);
   if (state.demo) { 데모함.set(나.id, 나.판); return; }
   try {
-    await DB.발주함쓰기(나.id, 나.판, { vendor: 나.vendor, batch: 나.batch, n: 나.판.줄.length, by: state.user?.email ?? '' });
-    if (발주 === 나) 발주저장글('저장됨');
+    나.돈글 = await DB.발주함쓰기(나.id, 나.판, { vendor: 나.vendor, batch: 나.batch, n: 나.판.줄.length, by: state.user?.email ?? '' }, { 틀: 나.양식?.틀, 돈글: 나.돈글 });
+    if (발주 === 나) 발주저장글(나.돈글 === undefined ? '저장됨 · 단가·아래 글은 승인된 로그인만' : '저장됨');
     if (++나.저장수 === 1) 기록('발주함 저장', 나.id, { 줄: 나.판.줄.length });
   } catch (e) {
     나.바뀜 = true;

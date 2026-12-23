@@ -433,6 +433,48 @@ export function 가격칸키(틀) {
   return new Set(보임.flatMap((k, i) => (칸.has(i) || k.역할 === 'price' || k.역할 === 'amount' ? [k.키] : [])));
 }
 
+/* ── 단가·계좌는 담당자 전용 자리로 가르기 (12-23 사장님 「다 닫아요」) ─────────────
+   열린 자리(docs_발주함)엔 단가·금액 칸과 아래 글이 없는 것, 담당자 자리엔 그 값만. 읽을 때 다시 합칩니다. */
+const 계좌말 = /beneficiary|\bbank|swift|account|\ba\/c\b|开户|账号|帐号|账户|收款|银行|계좌|은행/i;
+const 돈값 = (키, 값, 가격) => ['price', 'amount'].includes(칸역할(키)) || 가격.has(키) || /[¥￥$€£]/.test(String(값 ?? ''));
+
+/** 판 → [열린 자리에 쓸 판, 담당자 자리에 쓸 { 줄: { 열쇠: [{price, 칸, 고침}, …] }, 아래 }]. 열쇠가 같은 줄은 차례대로. */
+export function 함가르기(판, 틀) {
+  const 가격 = 틀 ? 가격칸키(틀) : new Set(), 돈줄 = {};
+  const 줄 = 판.줄.map((x) => {
+    const 열린 = { ...x }, 돈 = {};
+    if (String(x.price ?? '')) 돈.price = x.price;
+    delete 열린.price;
+    for (const 갈래 of ['칸', '고침']) {
+      const 칸들 = Object.entries(x[갈래] ?? {});
+      const 돈칸 = 칸들.filter(([k, v]) => 돈값(k, v, 가격));
+      열린[갈래] = Object.fromEntries(칸들.filter(([k, v]) => !돈값(k, v, 가격)));
+      if (돈칸.length) 돈[갈래] = Object.fromEntries(돈칸);
+    }
+    (돈줄[x.열쇠 ?? ''] ??= []).push(돈);
+    return 열린;
+  });
+  return [{ ...판, 줄, 아래: {} }, { 줄: 돈줄, 아래: 판.아래 ?? {} }];
+}
+export function 함합치기(열린, 돈) {
+  const 몇째 = {};
+  return { ...열린, 아래: { ...돈.아래 }, 줄: (열린.줄 ?? []).map((x) => {
+    const 열쇠 = x.열쇠 ?? '', 값 = 돈.줄?.[열쇠]?.[(몇째[열쇠] = (몇째[열쇠] ?? -1) + 1)];
+    return 값 ? { ...x, ...(값.price != null && { price: 값.price }), 칸: { ...x.칸, ...값.칸 }, 고침: { ...x.고침, ...값.고침 } } : x;
+  }) };
+}
+/** 양식 틀에서 계좌 줄(「Account No.」 같은 말 + 긴 수)만 「•」 로 — 열린 자리(docs_발주양식)용. */
+export function 틀가리기(틀) {
+  const 가림 = (라벨, v) => {
+    const 붙인 = String(v ?? '').replace(/[ -]/g, '');
+    return (계좌말.test(`${라벨 ?? ''} ${v ?? ''}`) && /\d{4}/.test(붙인)) || (라벨 === undefined && /\d{10}/.test(붙인)) ? '•' : v;
+  };
+  return { ...틀,
+    머리칸: (틀.머리칸 ?? []).map((x) => ({ ...x, 값: 가림(x.라벨 ?? '', x.값) })),
+    고정: (틀.고정 ?? []).map((x) => ({ ...x, 글: 가림(undefined, x.글) })),
+    아래: (틀.아래 ?? []).map((x) => ({ ...x, 글: 가림(undefined, x.글) })) };
+}
+
 /** 내보내기용 값 — 나중에 원본 양식에 쓸 때 이걸 쓰면 됩니다(r·c 자리 포함). */
 export function 발주서값(틀, 판) {
   return {

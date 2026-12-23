@@ -420,7 +420,7 @@
   <form id="loginForm" class="w-full max-w-[340px] p-8 bg-white border border-line rounded-2xl shadow-sm">
     <div class="flex items-center gap-2 mb-1">
       <span class="font-bold tracking-[.18em] text-[16px]">VIVIVIC</span>
-      <span class="text-[10px] font-bold text-faint bg-chip rounded px-1.5 py-0.5 tracking-wider">v0.126.0</span>
+      <span class="text-[10px] font-bold text-faint bg-chip rounded px-1.5 py-0.5 tracking-wider">v0.127.0</span>
     </div>
     <h1 class="text-[15px] font-bold mb-1">서류관리</h1>
     <p class="text-[12px] text-muted mb-6">에이엠티 앱과 같은 계정</p>
@@ -461,7 +461,7 @@
   <div id="topbar" class="max-w-[1400px] mx-auto px-6 h-[65px] flex items-center gap-6">
     <div class="flex items-center gap-2 shrink-0">
       <span class="font-bold tracking-[.18em] text-[17px]">VIVIVIC</span>
-      <span class="text-[10px] font-bold text-faint bg-chip rounded px-1.5 py-0.5 tracking-wider">v0.126.0</span>
+      <span class="text-[10px] font-bold text-faint bg-chip rounded px-1.5 py-0.5 tracking-wider">v0.127.0</span>
     </div>
 
     <nav class="flex items-center gap-1 text-[13px] font-bold">
@@ -4086,6 +4086,48 @@ function 가격칸키(틀) {
   return new Set(보임.flatMap((k, i) => (칸.has(i) || k.역할 === 'price' || k.역할 === 'amount' ? [k.키] : [])));
 }
 
+/* ── 단가·계좌는 담당자 전용 자리로 가르기 (12-23 사장님 「다 닫아요」) ─────────────
+   열린 자리(docs_발주함)엔 단가·금액 칸과 아래 글이 없는 것, 담당자 자리엔 그 값만. 읽을 때 다시 합칩니다. */
+const 계좌말 = /beneficiary|\bbank|swift|account|\ba\/c\b|开户|账号|帐号|账户|收款|银行|계좌|은행/i;
+const 돈값 = (키, 값, 가격) => ['price', 'amount'].includes(칸역할(키)) || 가격.has(키) || /[¥￥$€£]/.test(String(값 ?? ''));
+
+/** 판 → [열린 자리에 쓸 판, 담당자 자리에 쓸 { 줄: { 열쇠: [{price, 칸, 고침}, …] }, 아래 }]. 열쇠가 같은 줄은 차례대로. */
+function 함가르기(판, 틀) {
+  const 가격 = 틀 ? 가격칸키(틀) : new Set(), 돈줄 = {};
+  const 줄 = 판.줄.map((x) => {
+    const 열린 = { ...x }, 돈 = {};
+    if (String(x.price ?? '')) 돈.price = x.price;
+    delete 열린.price;
+    for (const 갈래 of ['칸', '고침']) {
+      const 칸들 = Object.entries(x[갈래] ?? {});
+      const 돈칸 = 칸들.filter(([k, v]) => 돈값(k, v, 가격));
+      열린[갈래] = Object.fromEntries(칸들.filter(([k, v]) => !돈값(k, v, 가격)));
+      if (돈칸.length) 돈[갈래] = Object.fromEntries(돈칸);
+    }
+    (돈줄[x.열쇠 ?? ''] ??= []).push(돈);
+    return 열린;
+  });
+  return [{ ...판, 줄, 아래: {} }, { 줄: 돈줄, 아래: 판.아래 ?? {} }];
+}
+function 함합치기(열린, 돈) {
+  const 몇째 = {};
+  return { ...열린, 아래: { ...돈.아래 }, 줄: (열린.줄 ?? []).map((x) => {
+    const 열쇠 = x.열쇠 ?? '', 값 = 돈.줄?.[열쇠]?.[(몇째[열쇠] = (몇째[열쇠] ?? -1) + 1)];
+    return 값 ? { ...x, ...(값.price != null && { price: 값.price }), 칸: { ...x.칸, ...값.칸 }, 고침: { ...x.고침, ...값.고침 } } : x;
+  }) };
+}
+/** 양식 틀에서 계좌 줄(「Account No.」 같은 말 + 긴 수)만 「•」 로 — 열린 자리(docs_발주양식)용. */
+function 틀가리기(틀) {
+  const 가림 = (라벨, v) => {
+    const 붙인 = String(v ?? '').replace(/[ -]/g, '');
+    return (계좌말.test(`${라벨 ?? ''} ${v ?? ''}`) && /\d{4}/.test(붙인)) || (라벨 === undefined && /\d{10}/.test(붙인)) ? '•' : v;
+  };
+  return { ...틀,
+    머리칸: (틀.머리칸 ?? []).map((x) => ({ ...x, 값: 가림(x.라벨 ?? '', x.값) })),
+    고정: (틀.고정 ?? []).map((x) => ({ ...x, 글: 가림(undefined, x.글) })),
+    아래: (틀.아래 ?? []).map((x) => ({ ...x, 글: 가림(undefined, x.글) })) };
+}
+
 /** 내보내기용 값 — 나중에 원본 양식에 쓸 때 이걸 쓰면 됩니다(r·c 자리 포함). */
 function 발주서값(틀, 판) {
   return {
@@ -4096,7 +4138,7 @@ function 발주서값(틀, 판) {
   };
 }
 
-return { 가격칸키, 계산칸인가, 글칸, 담을줄, 머리기본값, 머리칸읽기, 발주서값, 발주이력, 발주합계, 분석시트, 빈직접줄, 양식분석, 워크북읽기, 줄값, 직접줄, 직접줄쓰기, 최근발주표, 칸역할, 칸이름, 표로양식 };
+return { 가격칸키, 계산칸인가, 글칸, 담을줄, 머리기본값, 머리칸읽기, 발주서값, 발주이력, 발주합계, 분석시트, 빈직접줄, 양식분석, 워크북읽기, 줄값, 직접줄, 직접줄쓰기, 최근발주표, 칸역할, 칸이름, 틀가리기, 표로양식, 함가르기, 함합치기 };
 })();
 const SHEET = (() => {
 const { 코드열쇠 } = PARSE;
@@ -5380,6 +5422,7 @@ async function openByPath(root, path) {
 return { clearHandle, ensurePermission, getFileByPath, loadHandle, openByPath, openFile, pickFolder, readJSON, saveHandle, scan, supported, writeJSON, 되살리기 };
 })();
 const DB = (() => {
+const { 함가르기, 함합치기, 틀가리기 } = ORDER;
 /**
  * Firebase — 에이엠티 앱과 같은 프로젝트(vivivic-4b7ef)를 씁니다.
  * 컬렉션 경로도 기존 앱과 같은 artifacts/{appId}/public/data/{name} 규칙을 따릅니다.
@@ -5813,12 +5856,18 @@ async function 서류단서쓰기(vendor, 값) {
 /* ── 발주서 만들기 (11-06) ─────────────────────────────
    docs_발주양식/{거래처} — 대표양식을 분석한 틀(`글` 에 JSON). docs_발주함/{차수 id} — 발주함·입력값(`글` 에 JSON).
    ⚠ JSON 글 한 칸으로 둡니다 — 칸 이름이 양식마다 달라 필드 이름으로 쓰면 깨지고, 배열 안 배열도 안 됩니다.
-   ⚠ 공개 저장소·Pages 에는 안 둡니다. 듣지 않고, 발주서 만들기를 열 때만 한 번씩 읽습니다. */
+   ⚠ 공개 저장소·Pages 에는 안 둡니다. 듣지 않고, 발주서 만들기를 열 때만 한 번씩 읽습니다.
+   ⚠ 단가·금액·아래 글·계좌는 `erp_prices/발주함_…`·`발주양식_…`(담당자 전용)에만 씁니다(v0.127.0, 12-23 「다 닫아요」).
+      `docs_*` 는 로그인 없이도 읽힙니다 — 가르기·가리기는 js/order.js 함가르기·틀가리기. */
 const 양식칸 = 'docs_발주양식';
 const 발주함칸 = 'docs_발주함';
-async function JSON읽기(칸, id) {
+const 담당문서 = (이름) => 담당.f.doc(담당.db, 'erp_prices', 이름);
+const 열린문서 = (칸, id) => 담당.f.doc(담당.db, 'artifacts', APP_ID, 'public', 'data', 칸, id);
+const 저장권한글 = '입력폼 담당자 관리에서 「단가·계좌(담당자 전용)」 저장을 켜야 함';
+const 담당쓰기 = (일) => 일.catch((e) => { throw e?.code === 'permission-denied' ? new Error(저장권한글) : e; });
+async function JSON읽기(칸, id, 자리) {
   try {
-    const s = await ctx.f.getDoc(ctx.f.doc(col(칸), id));
+    const s = 자리 ? await 담당.f.getDoc(자리) : await ctx.f.getDoc(ctx.f.doc(col(칸), id));
     const d = s.exists() ? s.data() : null;
     return { ok: true, doc: d, 값: d?.글 ? JSON.parse(d.글) : null };
   } catch (e) {
@@ -5829,13 +5878,15 @@ async function JSON읽기(칸, id) {
 const 조각글자 = 290_000;     // 글자당 3바이트로 쳐도 문서 한 장에 들어갑니다
 const 바이트 = (s) => new TextEncoder().encode(s).length;
 async function 발주양식읽기(vendor) {
-  const r = await JSON읽기(양식칸, overlayKey(vendor));
+  const 이름 = `발주양식_${overlayKey(vendor)}`;
+  let r = 담당 ? await JSON읽기('', '', 담당문서(이름)) : null;      // 온전한 것 — 없으면 열린 것(계좌 가림, 모양 없음)
+  if (!r?.doc) r = await JSON읽기(양식칸, overlayKey(vendor));
   if (!r.ok || !r.doc) return r;
   try {
     let 글 = r.doc.모양글 ?? '';
     const n = r.doc.모양조각 ?? 0;
     if (n) {
-      const 조각들 = await Promise.all(Array.from({ length: n }, (_, i) => ctx.f.getDoc(ctx.f.doc(col(양식칸), `${overlayKey(vendor)}~모양${i}`))));
+      const 조각들 = await Promise.all(Array.from({ length: n }, (_, i) => 담당.f.getDoc(담당문서(`${이름}~모양${i}`))));
       글 = 조각들.map((x) => x.data()?.글 ?? '').join('');
     }
     r.모양 = 글 ? JSON.parse(글) : null;
@@ -5845,8 +5896,15 @@ async function 발주양식읽기(vendor) {
   }
   return r;
 }
-const 발주함읽기 = (batchId) => JSON읽기(발주함칸, overlayKey(batchId));
+/** → { ok, 값, 돈글 } — 돈글 = 담당자 자리에 있던 글('' 이면 아직 없음). undefined 면 승인된 로그인이 없어 단가를 못 읽은 것. */
+async function 발주함읽기(batchId) {
+  const [r, 돈] = await Promise.all([JSON읽기(발주함칸, overlayKey(batchId)), 담당 ? JSON읽기('', '', 담당문서(`발주함_${overlayKey(batchId)}`)) : null]);
+  if (돈 && !돈.ok) return 돈;
+  return { ...r, ...(돈 && { 돈글: 돈.doc?.글 ?? '' }), 값: r.값 && 돈?.값 ? 함합치기(r.값, 돈.값) : r.값 };
+}
 async function 발주양식쓰기(vendor, 값) {
+  if (!담당) throw new Error('입력폼에서 승인된 로그인 필요');
+  const 이름 = `발주양식_${overlayKey(vendor)}`;
   const 글 = 값.틀 ? { 글: JSON.stringify(값.틀) } : {};
   const { 틀: _, 모양, ...덧 } = 값;
   if (값.틀) {        // 틀을 새로 쓰면 모양도 같이 갑니다 — 옛 모양이 새 틀에 붙으면 안 됩니다
@@ -5855,14 +5913,29 @@ async function 발주양식쓰기(vendor, 값) {
     else {
       const 조각들 = [];
       for (let i = 0; i < 모양글.length; i += 조각글자) 조각들.push(모양글.slice(i, i + 조각글자));
-      await Promise.all(조각들.map((x, i) => ctx.f.setDoc(ctx.f.doc(col(양식칸), `${overlayKey(vendor)}~모양${i}`), { 글: x, vendor, at: new Date().toISOString() })));
+      await Promise.all(조각들.map((x, i) => 담당쓰기(담당.f.setDoc(담당문서(`${이름}~모양${i}`), { 글: x, vendor, at: new Date().toISOString() }))));
       Object.assign(글, { 모양글: '', 모양조각: 조각들.length });
     }
   }
-  await ctx.f.setDoc(ctx.f.doc(col(양식칸), overlayKey(vendor)), { ...글, ...덧, vendor, at: new Date().toISOString() }, { merge: true });
+  const 꼬리 = { ...덧, vendor, at: new Date().toISOString() }, b = 담당.f.writeBatch(담당.db);
+  b.set(담당문서(이름), { ...글, ...꼬리 }, { merge: true });
+  b.set(열린문서(양식칸, overlayKey(vendor)), { ...(값.틀 && { 글: JSON.stringify(틀가리기(값.틀)) }), ...꼬리 }, { merge: true });
+  await 담당쓰기(b.commit());
 }
-async function 발주함쓰기(batchId, 값, 덧) {
-  await ctx.f.setDoc(ctx.f.doc(col(발주함칸), overlayKey(batchId)), { 글: JSON.stringify(값), batchId, ...덧, at: new Date().toISOString() }, { merge: true });
+/** 돌려주는 것 = 담당자 자리에 지금 있는 글(다음 저장 때 `돈글` 로). 단가가 안 바뀌었으면 그 자리는 안 씁니다. */
+async function 발주함쓰기(batchId, 값, 덧, { 틀, 돈글 } = {}) {
+  const [열린, 돈] = 함가르기(값, 틀), id = overlayKey(batchId), at = new Date().toISOString();
+  const 칸들 = { 글: JSON.stringify(열린), batchId, ...덧, at }, 새돈 = JSON.stringify(돈);
+  if (돈글 === undefined || 새돈 === 돈글) {
+    await ctx.f.setDoc(ctx.f.doc(col(발주함칸), id), 칸들, { merge: true });
+    return 돈글;
+  }
+  if (!담당) throw new Error('입력폼 로그인이 풀림');
+  const b = 담당.f.writeBatch(담당.db);
+  b.set(열린문서(발주함칸, id), 칸들, { merge: true });
+  b.set(담당문서(`발주함_${id}`), { 글: 새돈, batchId, at });
+  await 담당쓰기(b.commit());
+  return 새돈;
 }
 
 /* ── 견적서 (제품관리 → 견적서 관리) ─────────────────────
@@ -8760,7 +8833,7 @@ function 담당자받기(자료) {
   const 바뀜 = !!자료 !== !!state.담당;
   if (!자료 && !바뀜) return;
   state.담당 = 자료;
-  if (바뀜) { 가격허락 = !!자료; 임시문서.clear(); }
+  if (바뀜) { 가격허락 = !!자료; 임시문서.clear(); 양식들.clear(); if (발주열림() && !발주.바뀜) 발주서열기(발주.원); }   // 발주서도 단가까지 다시 읽음
   파일합치기();
   applyParse();
 }
@@ -9119,7 +9192,7 @@ async function 발주서열기(b) {
   const 틀 = b.새 ? 새차수틀() : b;
   if (!틀?.batch) return toast('차수 꼴 아님');
   const id = 틀.새 ? `${틀.vendor}::${틀.batch}` : 틀.id;
-  const 나 = (발주 = { id, vendor: 틀.vendor, batch: 틀.batch, 제목: 차수이름(틀), 제품들: 발주이력(거래처차수들(틀.vendor)),
+  const 나 = (발주 = { id, 원: b, 돈글: undefined, vendor: 틀.vendor, batch: 틀.batch, 제목: 차수이름(틀), 제품들: 발주이력(거래처차수들(틀.vendor)),
     판: { 줄: [], 머리: {}, 아래: {} }, 양식: 양식들.get(틀.vendor) ?? null, 탭: '제품', 찾기: '', 왜: '', 파일말: '', 읽는중: !state.demo, 시계: 0, 저장수: 0 });
   발주그리기();
   if (!단품표 && !state.demo) 단품표읽기().then(다시그림);
@@ -9131,6 +9204,7 @@ async function 발주서열기(b) {
     const [함, 양식] = await Promise.all([DB.발주함읽기(id), 나.양식 ? null : DB.발주양식읽기(나.vendor)]);
     if (발주 !== 나) return;
     나.읽는중 = false;
+    나.돈글 = 함.돈글;
     if (함.ok && 함.값) 나.판 = { 줄: [], 머리: {}, 아래: {}, ...함.값 };
     if (!함.ok) 나.왜 = `발주함 못 읽음 · ${함.why}`;
     if (양식?.ok && 양식.값) {
@@ -9455,8 +9529,8 @@ async function 발주저장(나) {
   clearTimeout(나.시계);
   if (state.demo) { 데모함.set(나.id, 나.판); return; }
   try {
-    await DB.발주함쓰기(나.id, 나.판, { vendor: 나.vendor, batch: 나.batch, n: 나.판.줄.length, by: state.user?.email ?? '' });
-    if (발주 === 나) 발주저장글('저장됨');
+    나.돈글 = await DB.발주함쓰기(나.id, 나.판, { vendor: 나.vendor, batch: 나.batch, n: 나.판.줄.length, by: state.user?.email ?? '' }, { 틀: 나.양식?.틀, 돈글: 나.돈글 });
+    if (발주 === 나) 발주저장글(나.돈글 === undefined ? '저장됨 · 단가·아래 글은 승인된 로그인만' : '저장됨');
     if (++나.저장수 === 1) 기록('발주함 저장', 나.id, { 줄: 나.판.줄.length });
   } catch (e) {
     나.바뀜 = true;

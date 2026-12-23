@@ -5,6 +5,7 @@
  * SDK는 필요한 순간에만 내려받습니다(동적 import).
  * 데모 모드나 오프라인에서는 네트워크를 전혀 건드리지 않습니다.
  */
+import { 함가르기, 함합치기, 틀가리기 } from './order.js';
 
 export const APP_ID = 'vivivic-4b7ef';
 const SDK = 'https://www.gstatic.com/firebasejs/11.2.0';
@@ -431,12 +432,18 @@ export async function 서류단서쓰기(vendor, 값) {
 /* ── 발주서 만들기 (11-06) ─────────────────────────────
    docs_발주양식/{거래처} — 대표양식을 분석한 틀(`글` 에 JSON). docs_발주함/{차수 id} — 발주함·입력값(`글` 에 JSON).
    ⚠ JSON 글 한 칸으로 둡니다 — 칸 이름이 양식마다 달라 필드 이름으로 쓰면 깨지고, 배열 안 배열도 안 됩니다.
-   ⚠ 공개 저장소·Pages 에는 안 둡니다. 듣지 않고, 발주서 만들기를 열 때만 한 번씩 읽습니다. */
+   ⚠ 공개 저장소·Pages 에는 안 둡니다. 듣지 않고, 발주서 만들기를 열 때만 한 번씩 읽습니다.
+   ⚠ 단가·금액·아래 글·계좌는 `erp_prices/발주함_…`·`발주양식_…`(담당자 전용)에만 씁니다(v0.127.0, 12-23 「다 닫아요」).
+      `docs_*` 는 로그인 없이도 읽힙니다 — 가르기·가리기는 js/order.js 함가르기·틀가리기. */
 export const 양식칸 = 'docs_발주양식';
 export const 발주함칸 = 'docs_발주함';
-async function JSON읽기(칸, id) {
+const 담당문서 = (이름) => 담당.f.doc(담당.db, 'erp_prices', 이름);
+const 열린문서 = (칸, id) => 담당.f.doc(담당.db, 'artifacts', APP_ID, 'public', 'data', 칸, id);
+const 저장권한글 = '입력폼 담당자 관리에서 「단가·계좌(담당자 전용)」 저장을 켜야 함';
+const 담당쓰기 = (일) => 일.catch((e) => { throw e?.code === 'permission-denied' ? new Error(저장권한글) : e; });
+async function JSON읽기(칸, id, 자리) {
   try {
-    const s = await ctx.f.getDoc(ctx.f.doc(col(칸), id));
+    const s = 자리 ? await 담당.f.getDoc(자리) : await ctx.f.getDoc(ctx.f.doc(col(칸), id));
     const d = s.exists() ? s.data() : null;
     return { ok: true, doc: d, 값: d?.글 ? JSON.parse(d.글) : null };
   } catch (e) {
@@ -447,13 +454,15 @@ async function JSON읽기(칸, id) {
 const 조각글자 = 290_000;     // 글자당 3바이트로 쳐도 문서 한 장에 들어갑니다
 const 바이트 = (s) => new TextEncoder().encode(s).length;
 export async function 발주양식읽기(vendor) {
-  const r = await JSON읽기(양식칸, overlayKey(vendor));
+  const 이름 = `발주양식_${overlayKey(vendor)}`;
+  let r = 담당 ? await JSON읽기('', '', 담당문서(이름)) : null;      // 온전한 것 — 없으면 열린 것(계좌 가림, 모양 없음)
+  if (!r?.doc) r = await JSON읽기(양식칸, overlayKey(vendor));
   if (!r.ok || !r.doc) return r;
   try {
     let 글 = r.doc.모양글 ?? '';
     const n = r.doc.모양조각 ?? 0;
     if (n) {
-      const 조각들 = await Promise.all(Array.from({ length: n }, (_, i) => ctx.f.getDoc(ctx.f.doc(col(양식칸), `${overlayKey(vendor)}~모양${i}`))));
+      const 조각들 = await Promise.all(Array.from({ length: n }, (_, i) => 담당.f.getDoc(담당문서(`${이름}~모양${i}`))));
       글 = 조각들.map((x) => x.data()?.글 ?? '').join('');
     }
     r.모양 = 글 ? JSON.parse(글) : null;
@@ -463,8 +472,15 @@ export async function 발주양식읽기(vendor) {
   }
   return r;
 }
-export const 발주함읽기 = (batchId) => JSON읽기(발주함칸, overlayKey(batchId));
+/** → { ok, 값, 돈글 } — 돈글 = 담당자 자리에 있던 글('' 이면 아직 없음). undefined 면 승인된 로그인이 없어 단가를 못 읽은 것. */
+export async function 발주함읽기(batchId) {
+  const [r, 돈] = await Promise.all([JSON읽기(발주함칸, overlayKey(batchId)), 담당 ? JSON읽기('', '', 담당문서(`발주함_${overlayKey(batchId)}`)) : null]);
+  if (돈 && !돈.ok) return 돈;
+  return { ...r, ...(돈 && { 돈글: 돈.doc?.글 ?? '' }), 값: r.값 && 돈?.값 ? 함합치기(r.값, 돈.값) : r.값 };
+}
 export async function 발주양식쓰기(vendor, 값) {
+  if (!담당) throw new Error('입력폼에서 승인된 로그인 필요');
+  const 이름 = `발주양식_${overlayKey(vendor)}`;
   const 글 = 값.틀 ? { 글: JSON.stringify(값.틀) } : {};
   const { 틀: _, 모양, ...덧 } = 값;
   if (값.틀) {        // 틀을 새로 쓰면 모양도 같이 갑니다 — 옛 모양이 새 틀에 붙으면 안 됩니다
@@ -473,14 +489,29 @@ export async function 발주양식쓰기(vendor, 값) {
     else {
       const 조각들 = [];
       for (let i = 0; i < 모양글.length; i += 조각글자) 조각들.push(모양글.slice(i, i + 조각글자));
-      await Promise.all(조각들.map((x, i) => ctx.f.setDoc(ctx.f.doc(col(양식칸), `${overlayKey(vendor)}~모양${i}`), { 글: x, vendor, at: new Date().toISOString() })));
+      await Promise.all(조각들.map((x, i) => 담당쓰기(담당.f.setDoc(담당문서(`${이름}~모양${i}`), { 글: x, vendor, at: new Date().toISOString() }))));
       Object.assign(글, { 모양글: '', 모양조각: 조각들.length });
     }
   }
-  await ctx.f.setDoc(ctx.f.doc(col(양식칸), overlayKey(vendor)), { ...글, ...덧, vendor, at: new Date().toISOString() }, { merge: true });
+  const 꼬리 = { ...덧, vendor, at: new Date().toISOString() }, b = 담당.f.writeBatch(담당.db);
+  b.set(담당문서(이름), { ...글, ...꼬리 }, { merge: true });
+  b.set(열린문서(양식칸, overlayKey(vendor)), { ...(값.틀 && { 글: JSON.stringify(틀가리기(값.틀)) }), ...꼬리 }, { merge: true });
+  await 담당쓰기(b.commit());
 }
-export async function 발주함쓰기(batchId, 값, 덧) {
-  await ctx.f.setDoc(ctx.f.doc(col(발주함칸), overlayKey(batchId)), { 글: JSON.stringify(값), batchId, ...덧, at: new Date().toISOString() }, { merge: true });
+/** 돌려주는 것 = 담당자 자리에 지금 있는 글(다음 저장 때 `돈글` 로). 단가가 안 바뀌었으면 그 자리는 안 씁니다. */
+export async function 발주함쓰기(batchId, 값, 덧, { 틀, 돈글 } = {}) {
+  const [열린, 돈] = 함가르기(값, 틀), id = overlayKey(batchId), at = new Date().toISOString();
+  const 칸들 = { 글: JSON.stringify(열린), batchId, ...덧, at }, 새돈 = JSON.stringify(돈);
+  if (돈글 === undefined || 새돈 === 돈글) {
+    await ctx.f.setDoc(ctx.f.doc(col(발주함칸), id), 칸들, { merge: true });
+    return 돈글;
+  }
+  if (!담당) throw new Error('입력폼 로그인이 풀림');
+  const b = 담당.f.writeBatch(담당.db);
+  b.set(열린문서(발주함칸, id), 칸들, { merge: true });
+  b.set(담당문서(`발주함_${id}`), { 글: 새돈, batchId, at });
+  await 담당쓰기(b.commit());
+  return 새돈;
 }
 
 /* ── 견적서 (제품관리 → 견적서 관리) ─────────────────────
