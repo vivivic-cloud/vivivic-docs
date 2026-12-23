@@ -777,16 +777,16 @@ test('readItems — 입수 칸의 「1pcs/ctn」 에서 앞 숫자를 읽는다'
 
 /* 10-15 에 제헤우드 잔액서류 20장을 날것으로 읽어 보니 코드 138가지 가운데 **10가지**가
    이 글귀였습니다. 배포된 v2 판에는 거르개가 없어 화베에 그대로 담겨 있습니다.
-   ⚠ 이 목록은 **진짜 서류에서 그대로 베낀 것**입니다. 그물을 손보면 여기가 빨개집니다. */
+   ⚠ 이 목록은 **진짜 서류에서 그대로 베낀 것**입니다. 계좌번호·SWIFT 만 가짜 값입니다(공개 저장소). 그물을 손보면 여기가 빨개집니다. */
 test('제품줄인가 — 진짜 서류에 섞여 있던 주소·은행 글귀 열 가지를 다 버린다', () => {
   const 글귀들 = [
     'Beneficiary: QINGDAO ZEHE WOOD INDUSTRY CO.,LTD',
     'Beneficiary Address : DATUN 1 VILLAGE,LIREZHUANG,JIAOZHOU,QINGDAO,SHANDONG,CHINA',
-    'SWIFTCODE:ABOCCNBJ380',
+    'SWIFTCODE:XXXXCNXX000',
     'BANKNAMEAGRICULTURAL BANK OF CHINA.',
     'QINGDAO BRANCH',
     'BANKADD:19 SHANDONGROAD OINGDAO CHINA',
-    'BENESACNO(账号):38140801040007140',
+    'BENESACNO(账号):00000000000000000',
     'BENESNAME:中国农业银行胶州支行',
     'ADDRESS(地址)青岛市胶州市郑州东路39号',
     'TEL(电话):0532-87222370',
