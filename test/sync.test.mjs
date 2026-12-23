@@ -202,6 +202,8 @@ test('isOrderPdf_ — 해피코 발주서 PDF 를 읽는다(parse.js classify �
   assert.equal(gs.isOrderPdf_('TalkFile_AMT(ZH)26-27 Ordersheet_2026.10.13.pdf.pdf'), true);
   assert.equal(gs.범위안인가_('해피코/Hp-26-01/a.pdf'), true);
   assert.equal(gs.범위안인가_('해피코/분류전/a.pdf'), false);
+  assert.equal(gs.범위안인가_('디엠디자인/Dm-26-01/a.xls'), true);
+  assert.equal(gs.범위안인가_('디엠디자인/지난정산/a.xls'), false);
 });
 
 test('listMany_ — 폴더가 많으면 주소가 2KB 를 안 넘게 끊는다', () => {
