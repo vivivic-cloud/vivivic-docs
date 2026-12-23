@@ -97,6 +97,19 @@ test('buildBatches — 엉뚱한 폴더에 있어도 파일명 거래처로 넣�
   assert.ok(batches[0].issues.some((i) => i.text.includes('베이지아 폴더 →')));
 });
 
+test('디엠디자인 — Dm-26-NN 폴더는 차수, 이름은 발주서·계약금서류', () => {
+  const f = (path) => ({ name: path.split('/').pop(), path, vendor: '디엠디자인' });
+  const { batches } = buildBatches([
+    f('디엠디자인/Dm-26-01/서스 세라믹 식탁-잔금 20260331 PI.xls'),
+    f('디엠디자인/Dm-26-02/디엠디자인 26-02차 PI.xlsx'),
+    f('디엠디자인/Dm-26-02/디엠디자인 세라믹 발주서.xlsx'),
+  ]);
+  assert.deepEqual(batches.map((b) => b.id).sort(), ['디엠디자인::26-01', '디엠디자인::26-02']);
+  const 칸 = Object.fromEntries(batches.flatMap((b) => b.docs).map((d) => [d.name, d.stageKey]));
+  assert.deepEqual(칸, { '서스 세라믹 식탁-잔금 20260331 PI.xls': 'pi', '디엠디자인 26-02차 PI.xlsx': 'pi', '디엠디자인 세라믹 발주서.xlsx': 'order' });
+  assert.equal(다음차수(['Dm-26-01', 'Dm-26-02'], 26)?.name, 'Dm-26-03');
+});
+
 test('해피코 — HPC-26-N차 이름은 발주서, Hp-26-NN 폴더는 차수', () => {
   // 실제 드라이브 `중국/해피코/` 파일명(10-30)
   for (const [name, label] of [
