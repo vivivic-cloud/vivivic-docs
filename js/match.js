@@ -409,7 +409,7 @@ export function 발주대조(발주표, 잔액표) {
 
   // 단가 — 발주서에 단가가 하나도 없으면 「발주서에 단가 없음」 한 번만. 줄마다 단가가 여럿이면 견주지 않습니다.
   const 단가있음 = 둘다.some(([a]) => a.price.length);
-  const 단가없음 = B.칸.price && 둘다.length > 0 && !단가있음;
+  const 단가없음 = !발주표.가림 && B.칸.price && 둘다.length > 0 && !단가있음;
   for (const [a, b] of 둘다)
     if (a.price.length === 1 && b.price.length === 1 && !돈같음(a.price[0], b.price[0])) 덧('단가', a, a.price[0], b.price[0]);
   for (const [a, b] of 둘다)

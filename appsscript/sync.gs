@@ -126,6 +126,7 @@ function sync() {
       지운밖++;
     }
     writes.push({ delete: NAME + '/' + COLLECTION + '/' + id });
+    if (existing[id].hasCipl) writes.push({ delete: NAME + '/' + 담당자모음_ + '/서류_' + id });
   });
 
   commit_(writes);
@@ -146,8 +147,8 @@ function sync() {
   };
   toRead.forEach(function (f) {
     const w = ciplWrite_(f);
-    if (w) pending.push(w);
-    if (pending.length >= CIPL_BATCH || new Date() - flushedAt > CIPL_FLUSH_MS) flush();
+    if (w) pending.push.apply(pending, w);
+    if (pending.length >= CIPL_BATCH * 2 || new Date() - flushedAt > CIPL_FLUSH_MS) flush();
   });
   flush();
 
@@ -614,10 +615,100 @@ function ciplWrite_(f) {
   }
   const fields = 서류칸_(f);
   if (!fields) return null;
-  return {
-    update: { name: NAME + '/' + COLLECTION + '/' + docId_(f.path), fields: fields },
-    updateMask: { fieldPaths: Object.keys(fields) },
+  return 서류쓰기둘_(docId_(f.path), f.md5, fields);
+}
+
+/* ── 금액·계좌는 담당자 전용 칸에만 (12-23) ─────────────────
+   사장님 「벤더피아 로그인되고 입력폼에 승인된사람ㅁ만」 · 「다 닫아요」.
+   docs_* 는 로그인 없이도 읽힙니다. 그래서 온전한 것은 `erp_prices`(규칙이 입력폼 승인된 로그인만 읽힘)에,
+   열린 자리에는 금액·계좌를 `가린글_` 로 바꾼 것만 씁니다. 두 쓰기는 한 번에 commit 됩니다(둘 다 되거나 둘 다 안 됨).
+   가격 칸 가리는 법은 js/match.js 가격칸 과 같은 것입니다. 한쪽만 고치면 어긋납니다. */
+const 담당자모음_ = 'erp_prices';
+const 가린글_ = '•';
+const 가격말_ = /price|fob|amount|단가|금액|가격|매입가|원가|환율|운임|单价|金额|总价|价格|货值|usd|cny|rmb|currency|value|cost/i;
+const 합계칸말_ = /^(sub)?total$|^합계$|^총계$|^合计$|^총액$|^总计$/;
+const 비가격말_ = /cbm|qty|quantity|수량|数量|pcs|ctn|carton|kg|weight|^nw|^gw|毛重|净重|立方|volume|size|규격|사이즈|부피|입수/;
+const 돈표_ = /[¥￥$€£]|&yen;|(?:^|[^a-z])(?:cny|usd|rmb)(?:$|[^a-z])/i;
+const 계좌말_ = /beneficiary|\bbank|swift|account|\ba\/c\b|开户|账号|帐号|账户|收款|银行|계좌|은행/i;
+
+/** 표 밖 글(머리글·감지 글) — 통화가 붙은 수 · 소수 둘째 자리 돈 · 계좌처럼 긴 수를 가립니다. */
+function 가린말_(s) {
+  return String(s == null ? '' : s)
+    .replace(/([¥￥$€£]|&yen;|cny|usd|rmb)\s*-?\d[\d,.]*/gi, '$1' + 가린글_)
+    .replace(/\d[\d,.]*\s*(?=[¥￥$€£元]|원(?![가-힣])|cny|usd|rmb)/gi, 가린글_)
+    .replace(/(?<![\d.])\d[\d,]*\.\d{2}(?![\d.])/g, 가린글_)
+    .replace(/\d(?:[ -]?\d){9,}/g, 가린글_);
+}
+
+/** 표 한 장(줄 = 글자 배열) → 금액·계좌를 가린 줄. */
+function 가린줄들_(rows, h, f) {
+  const 머리 = [];
+  rows.slice(0, h).forEach(function (r) { r.forEach(function (v, c) { 머리[c] = ((머리[c] || '') + ' ' + String(v || '').trim()).trim(); }); });
+  const 칸 = {}, 비가격 = {};
+  for (let c = 0; c < 머리.length; c++) {
+    const m = 머리[c] || '';
+    if (!m) { if (칸[c - 1]) 칸[c] = true; continue; }
+    const k = cellKey_(m);
+    if (가격말_.test(m) || 합계칸말_.test(k)) 칸[c] = true;
+    else if (비가격말_.test(k)) 비가격[c] = true;
+  }
+  return rows.map(function (r, i) {
+    if (i < h) return r;
+    const 계좌 = 계좌말_.test(r.join(' '));
+    return r.map(function (v, c) {
+      const s = String(v == null ? '' : v).trim();
+      if (!s) return v;
+      const 수 = /^[^\d\-]{0,4}-?\d+(?:\.\d+)?[^\d]{0,4}$/.test(s.replace(/[,\s]/g, ''));
+      return 칸[c] || 돈표_.test(s) || (i >= f && !비가격[c] && 수) || (계좌 && /\d{4}/.test(s.replace(/[ -]/g, ''))) ? 가린글_ : v;
+    });
+  });
+}
+
+/** cipl 칸 값(Firestore 꼴) → 금액·계좌를 가린 새 값. 받은 것은 안 고칩니다. */
+function 가린cipl_(값) {
+  const v = JSON.parse(JSON.stringify(값));
+  const f = v.mapValue.fields || (v.mapValue.fields = {});
+  const 배열 = function (x) { return (x && x.arrayValue && x.arrayValue.values) || []; };
+  const 줄글 = function (x) { return 배열(x).map(function (r) { return 배열(r.mapValue.fields.c).map(function (c) { return c.stringValue || ''; }); }); };
+  const 되돌려 = function (x, rows) {
+    배열(x).forEach(function (r, i) { 배열(r.mapValue.fields.c).forEach(function (c, k) { if ('stringValue' in c) c.stringValue = rows[i][k]; }); });
   };
+  const brief = f.brief && f.brief.mapValue && f.brief.mapValue.fields;
+  if (brief) ['amount', 'deposit', 'balance'].forEach(function (k) { delete brief[k]; });
+  배열(f.items).forEach(function (it) {
+    ['price', 'amount'].forEach(function (k) { if (it.mapValue.fields[k]) it.mapValue.fields[k] = { nullValue: null }; });
+  });
+  배열(f.sheets).forEach(function (s) {
+    const g = s.mapValue && s.mapValue.fields;
+    if (!g) return;
+    const rows = 줄글(g.rows);
+    되돌려(g.rows, 가린줄들_(rows, Number((g.h || {}).integerValue) || 1, g.f ? Number(g.f.integerValue) : rows.length));
+    if (g.위) 되돌려(g.위, 줄글(g.위).map(function (r) {
+      const 계좌 = 계좌말_.test(r.join(' '));
+      return r.map(function (x) { return 계좌 && /\d{4}/.test(x.replace(/[ -]/g, '')) ? 가린글_ : 가린말_(x); });
+    }));
+    if (g.머리글) g.머리글.stringValue = 가린말_(g.머리글.stringValue);
+    g.가림 = { booleanValue: true };   // 앱이 「발주서에 단가 없음」 으로 잘못 읽지 않게
+  });
+  return v;
+}
+
+/** 서류 하나 → 쓰기 둘: 열린 자리(가린 것) + 담당자 전용(온전한 것). md5 = 어느 판의 것인지 앱이 견줍니다. */
+function 서류쓰기둘_(id, md5, fields) {
+  const 열린 = {};
+  if (fields.cipl) 열린.cipl = 가린cipl_(fields.cipl);
+  if (fields.sniff) {
+    열린.sniff = JSON.parse(JSON.stringify(fields.sniff));
+    const t = ((열린.sniff.mapValue || {}).fields || {}).text;
+    if (t) t.stringValue = 가린말_(t.stringValue);
+  }
+  const 쓰기 = [{
+    update: { name: NAME + '/' + COLLECTION + '/' + id, fields: 열린 },
+    updateMask: { fieldPaths: Object.keys(열린) },
+  }];
+  if (fields.cipl) 쓰기.push({ update: { name: NAME + '/' + 담당자모음_ + '/서류_' + id,
+    fields: { md5: { stringValue: String(md5 || '') }, cipl: fields.cipl } } });
+  return 쓰기;
 }
 
 /** 서류 안을 읽어 cipl 칸(감지 대상이면 sniff 칸도)을 만듭니다. 파일 하나에 읽기는 한 번입니다.
@@ -2360,7 +2451,7 @@ function 발주하기_(req) {
    연동 범위에 더한 것: `중국/26년 수입/` 의 「…구매발주목록…xlsx」 **한 파일**(가장 늦게 고친 것). 읽기만 합니다.
    sync 마다 DriveApp 으로 그 파일의 id·고친 때·크기만 봅니다(UrlFetch 0) — 지난번과 같으면 끝.
    바뀌었으면 시트로 사본(1) → 글자 그대로 읽고 → 사본 지움(1) → 구매사명마다 한 문서 + 목록 한 문서를 씁니다(1~2).
-   ⚠ 금액·거래처가 든 자료라 공개 저장소·Pages 에는 안 둡니다. Firestore(로그인해야 읽힘)에만.
+   ⚠ 금액·거래처가 든 자료라 공개 저장소·Pages 에는 안 둡니다. Firestore 에만(단가·금액은 담당자 전용 erp_prices).
    줄 하나 = js/parse.js 임시칸 차례의 글자 13개. 차수 묶기는 앱(parse.js 임시발주묶기)이 합니다. */
 const 임시칸_ = ['PO번호', '구매발주명', '내자/외자 구분', '입고창고', '발주일', '입고일', '단품코드', '단품명', '발주수량', '입고수량', '단가', '금액', '입고여부'];
 const 임시곳_ = '26년 수입';
@@ -2422,9 +2513,16 @@ function 임시값_(v) {
 function 임시쓰기_(표, 예전ids, 파일, at) {
   const 문서 = function (id, 칸) { return { update: { name: NAME + '/' + 임시모음_ + '/' + id, fields: 임시값_(칸).mapValue.fields } }; };
   const 새ids = 표.사명들.map(function (m) { return m.id; });
-  const writes = 표.사명들.map(function (m) { return 문서(m.id, { name: m.name, 구분: m.구분, rows: m.rows, at: at }); });
+  // 열린 자리에는 단가·금액 칸을 가려 쓰고, 온전한 것은 담당자 전용 칸에(12-23)
+  const 돈자리 = [임시칸_.indexOf('단가'), 임시칸_.indexOf('금액')];
+  const writes = [];
+  표.사명들.forEach(function (m) {
+    const 칸 = { name: m.name, 구분: m.구분, rows: m.rows, at: at };
+    writes.push(문서(m.id, Object.assign({}, 칸, { rows: m.rows.map(function (r) { return r.map(function (v, i) { return 돈자리.indexOf(i) >= 0 && v ? 가린글_ : v; }); }) })));
+    writes.push({ update: { name: NAME + '/' + 담당자모음_ + '/임시_' + m.id, fields: 임시값_(칸).mapValue.fields } });
+  });
   (예전ids || []).forEach(function (id) {
-    if (새ids.indexOf(id) < 0) writes.push({ delete: NAME + '/' + 임시모음_ + '/' + id });
+    if (새ids.indexOf(id) < 0) writes.push({ delete: NAME + '/' + 임시모음_ + '/' + id }, { delete: NAME + '/' + 담당자모음_ + '/임시_' + id });
   });
   writes.push(문서('_목록', { 파일: 파일, at: at, 줄: 표.줄, 칸: 임시칸_, 사명들: 표.목록 }));
   return { writes: writes, ids: 새ids };

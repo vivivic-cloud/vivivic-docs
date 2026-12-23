@@ -359,19 +359,33 @@ async function 납품목록읽기(이름) {
 export const 벤더피아단품목록 = () => 납품목록읽기('납품내역_단품목록');
 export const 벤더피아상품목록 = () => 납품목록읽기('납품내역_상품목록');
 
-/* ── 가격 보기 허락 (v0.99.0) ─────────────────────────
-   내용보기 표의 가격 칸은 허락된 아이디만 맑게 봅니다. `docs_config/가격보기` 한 건 — `{ emails: [], uids: [] }`.
-   사장님 uid(아래 app.js 가격주인)는 이 문서가 없어도 늘 봅니다. 내용보기를 처음 열 때 한 번만 읽습니다.
-   ⚠ 화면에서만 가립니다 — 가격 값은 docs_files 에 그대로 있고, 이 문서도 로그인만 되면 누구나 고칠 수 있습니다(화베 규칙). */
-export async function 가격보기읽기() {
-  try {
-    const s = await ctx.f.getDoc(ctx.f.doc(col(CONFIG), '가격보기'));
-    const v = s.exists() ? s.data() : {};
-    const 목록 = (x) => (Array.isArray(x) ? x : []).map((e) => String(e ?? '').trim().toLowerCase()).filter(Boolean);
-    return { ok: true, emails: 목록(v.emails), uids: (Array.isArray(v.uids) ? v.uids : []).map(String) };
-  } catch (e) {
-    return { ok: false, why: e?.code || e?.message || '못 읽음' };
-  }
+/* ── 담당자 전용 자료 — 금액 (v0.126.0, 12-23) ─────────────────
+   사장님 「벤더피아 로그인되고 입력폼에 승인된사람ㅁ만」 · 「다 닫아요」.
+   열린 자리(docs_files·docs_임시발주)에는 금액·계좌가 「•」 로만 있습니다(서버 sync.gs 가린cipl_).
+   온전한 것은 `erp_prices/서류_<문서 id>` · `erp_prices/임시_<구매사명 id>` — 저장소 규칙이 **입력폼 승인된 로그인**만 읽게 합니다.
+   로그인은 입력폼 것(앱 이름 'erp-input', 같은 주소라 이 크롬에 저장된 것)을 씁니다 — 여기서 로그인·로그아웃은 안 합니다.
+   벤더피아 로그인은 화면 조건입니다 — 부르는 쪽(app.js)이 로그인됐을 때만 이것을 부릅니다. 금액은 브라우저에 담아 두지 않습니다(메모리). */
+let 담당 = null;            // { f, db } — 승인된 로그인으로 읽힌 뒤에만
+/** cb(Map 문서 id → { md5, cipl }) · 승인 안 됐거나 로그인이 없으면 cb(null). 돌려주는 것 = 끄기. */
+export function 담당자듣기(cb) {
+  let 끔 = false, 자료끄기 = null, 로그인끄기 = null;
+  const 닫기 = () => { 자료끄기?.(); 자료끄기 = null; 담당 = null; };
+  (async () => {
+    const [A, U, f] = await Promise.all([
+      import(`${SDK}/firebase-app.js`), import(`${SDK}/firebase-auth.js`), import(`${SDK}/firebase-firestore.js`)]);
+    if (끔) return;
+    const app = A.getApps().find((a) => a.name === 'erp-input') ?? A.initializeApp(firebaseConfig, 'erp-input');
+    const db = f.getFirestore(app), 모음 = f.collection(db, 'erp_prices'), id = f.documentId();
+    로그인끄기 = U.onAuthStateChanged(U.getAuth(app), (u) => {
+      닫기();
+      if (!u || u.isAnonymous) return cb(null);
+      자료끄기 = f.onSnapshot(f.query(모음, f.where(id, '>=', '서류_'), f.where(id, '<', '서류_\uf8ff')), (s) => {
+        담당 = { f, db };
+        cb(new Map(s.docs.map((d) => [d.id.slice(3), d.data()])));
+      }, (e) => { console.warn('담당자 자료 못 읽음:', e?.code); 닫기(); cb(null); });
+    });
+  })().catch((e) => { console.warn('담당자 자료 준비 실패:', e?.message); cb(null); });
+  return () => { 끔 = true; 로그인끄기?.(); 닫기(); };
 }
 
 /* ── 단품 연결 (v0.104.0) ─────────────────────────────
@@ -484,6 +498,10 @@ export function watchQuotes(cb) {
    ⚠ 부르는 쪽(app.js)이 임시통합을 열 때 목록 한 번, 구매사명을 열 때 그 문서 한 번만 부릅니다. */
 export const 임시모음 = 'docs_임시발주';
 export async function 임시읽기(id) {
+  if (담당) try {     // 승인된 로그인이면 단가·금액이 든 온전한 것
+    const s = await 담당.f.getDoc(담당.f.doc(담당.db, 'erp_prices', `임시_${id}`));
+    if (s.exists()) return { ok: true, 값: s.data() };
+  } catch (e) { console.warn('담당자 임시발주 못 읽음:', e?.code); }
   try {
     const s = await ctx.f.getDoc(ctx.f.doc(col(임시모음), id));
     return s.exists() ? { ok: true, 값: s.data() } : { ok: false, why: '아직 없음' };

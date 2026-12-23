@@ -12,6 +12,8 @@ const state = {
   demo: false,
   root: null,        // 저장된 폴더 핸들 (있으면 파일을 바로 열 수 있습니다)
   files: [],
+  열린파일: [],       // docs_files 그대로 — 금액은 「•」. state.files 는 담당자 자료를 합친 것
+  담당: null,         // Map 문서 id → { md5, cipl } — 승인된 로그인일 때만
   batches: [],
   unassigned: [],
   boxes: [],            // 거래처 안에 손으로 만든 박스
@@ -128,7 +130,7 @@ async function enterApp(user) {
   $('#login').hidden = true;
   $('#app').hidden = false;
   $('#userEmail').textContent = user.email ?? '';
-  가격허락 = null; 가격읽는중 = null;         // 아이디가 바뀌면 가격 허락도 다시 봅니다
+  가격허락 = null; state.담당 = null;         // 아이디가 바뀌면 가격 허락도 다시 봅니다
   $('#btnSignOut').hidden = false;
   $('#btnSync').hidden = !FS.supported;
   cloud('연결됨');
@@ -148,7 +150,9 @@ async function enterApp(user) {
   });
 
   state.unsub.push(
-    DB.watchFiles((files, 캐시) => { state.files = files; state.캐시.files = 캐시; applyParse(); }),
+    DB.watchFiles((files, 캐시) => { state.열린파일 = files; 파일합치기(); state.캐시.files = 캐시; applyParse(); }),
+    // 금액 — 벤더피아 로그인(화면 조건) + 입력폼 승인(저장소 규칙)일 때만(v0.126.0)
+    ...(작업자.로그인 === true ? [DB.담당자듣기(담당자받기)] : []),
     DB.watchOverlay((ov, 캐시) => {
       state.overlay = ov; state.캐시.overlay = 캐시;
       칸그리기('빈 차수', () => { state.batches = 빈차수더하기(state.파일차수 ?? []); });
@@ -2829,23 +2833,26 @@ function 추천목록(단추, 코드들, 고르기, 직접, 지금 = '') {
 }
 
 /* 가격 보기 허락(v0.99.0) — 사장님 11-02 「…가격정보를 블러처리하여 나타나게 해주고 해당정보를 볼 수 있는 권한의 아이디만 볼 수 있다고 안내 해주세요.」
-   허락 = 사장님 uid(아래) + `docs_config/가격보기` 의 emails·uids. 그 문서는 내용보기를 처음 열 때 한 번 읽습니다(읽기 +1).
-   사장님 uid 근거: vivivic-apps 벤더피아상품정리/CLAUDE.md 「잠금 — 사장님 계정만」(vp_* 화베 규칙이 들여보내는 uid).
+   허락(v0.126.0, 12-23) = 벤더피아 로그인 + 입력폼 승인. 사장님 「벤더피아 로그인되고 입력폼에 승인된사람ㅁ만」. 값은 담당자 전용 자리에서만 옵니다(firebase.js 담당자듣기).
    데모는 늘 가리고, `?demo=1&price=1` 이면 맑게(로컬 확인용 — 데모 값은 가짜). */
-const 가격주인 = 'cpBhoh6cT5bAMdmlidsUYl4A0Uz2';
 let 가격허락 = null;        // null 모름 · true 맑게 · false 가림
-let 가격읽는중 = null;
-function 가격허락읽기() {
-  if (가격허락 !== null) return Promise.resolve(가격허락);
-  if (state.demo) return Promise.resolve((가격허락 = new URLSearchParams(location.search).has('price')));
-  const u = state.user;
-  if (u?.uid === 가격주인) return Promise.resolve((가격허락 = true));
-  가격읽는중 ??= DB.가격보기읽기().then((r) => {
-    가격허락 = !!(r.ok && u && (r.uids.includes(u.uid) || r.emails.includes(String(u.email ?? '').toLowerCase())));
-    가격읽는중 = null;
-    return 가격허락;
-  });
-  return 가격읽는중;
+function 가격허락읽기() {     // 허락 = 담당자 전용 자료가 실제로 읽혔는가(v0.126.0) — 못 읽으면 값 자체가 없습니다
+  가격허락 = state.demo ? new URLSearchParams(location.search).has('price') : !!state.담당;
+  return Promise.resolve(가격허락);
+}
+/* 담당자 자료가 오면 열린 자리의 가린 cipl 을 온전한 것으로 바꿔 놓습니다. md5 가 다르면(파일이 바뀜) 안 씁니다. */
+function 파일합치기() {
+  state.files = state.담당
+    ? state.열린파일.map((f) => { const x = f.cipl && state.담당.get(DB.fileKey(f.path)); return x && x.md5 === (f.md5 ?? '') ? { ...f, cipl: x.cipl } : f; })
+    : state.열린파일;
+}
+function 담당자받기(자료) {
+  const 바뀜 = !!자료 !== !!state.담당;
+  if (!자료 && !바뀜) return;
+  state.담당 = 자료;
+  if (바뀜) { 가격허락 = !!자료; 임시문서.clear(); }
+  파일합치기();
+  applyParse();
 }
 const 상품표읽기 = () => (상품표 ??= DB.벤더피아상품목록().then((r) => (r.ok ? 벤더피아상품연결(r.문서들) : null)));
 

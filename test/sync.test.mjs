@@ -77,21 +77,29 @@ function 가짜sync({ files, existing, props = {}, 읽기ms = 0, 시작 = 0 }) {
   ctx.walk_ = (a, b, c, d, out) => files.forEach((f) => out.push(f));
   ctx.fingerprint_ = () => 'M';
   ctx.listExisting_ = () => existing;
-  ctx.commit_ = (w) => { if (!w.length) return; 쓰기.push(w); 차례.push('commit'); };   // 진짜도 빈 것은 안 보냄
+  const 담당자 = [];   // erp_prices 로 가는 쓰기 — 따로 셉니다(12-23)
+  ctx.commit_ = (w) => {                                                             // 진짜도 빈 것은 안 보냄
+    if (!w.length) return;
+    const 담 = (x) => (x.update ? x.update.name : x.delete).includes('/erp_prices/');
+    담당자.push(...w.filter(담)); 쓰기.push(w.filter((x) => !담(x))); 차례.push('commit');
+  };
   ctx.pdfText_ = () => { 지금 += 읽기ms; 차례.push('read'); return { text: '', html: '' }; };
   ctx.ciplOf_ = () => { 지금 += 읽기ms; 차례.push('read'); return { cartons: 1, sheets: [] }; };
   ctx.보링훑기_ = () => {};
   ctx.밖지우기_ = () => { 차례.push('밖'); return '밖 지움 0'; };
   ctx.sync();
-  return { 쓰기, 차례, props };
+  return { 쓰기, 차례, props, 담당자 };
 }
 const 파일 = (name, md5 = 'a') => ({ name, path: 'V/' + name, vendor: 'V', size: 1, mtime: 1, ctime: 1, driveId: 'd' + name, md5 });
 const 있던 = (f, cipl) => ({ name: f.name, vendor: f.vendor, size: '1', mtime: '1', ctime: '1', md5: f.md5, driveId: f.driveId, hasCipl: !!cipl, readV: cipl ? vm.runInContext('READ_VERSION', gs) : 0 });
 
 test('sync — 새 서류는 기본 칸이 먼저 커밋되고, 읽은 뒤 cipl 칸만 따로 쓴다', () => {
   const ci = 파일('제헤우드 26-1 CI&PL.xlsx'), 사진 = 파일('상차1.jpg');
-  const { 쓰기, 차례, props } = 가짜sync({ files: [ci, 사진], existing: {}, props: { dropDone: '1030' } });
+  const { 쓰기, 차례, props, 담당자 } = 가짜sync({ files: [ci, 사진], existing: {}, props: { dropDone: '1030' } });
   assert.deepEqual(차례, ['commit', 'read', 'commit']);
+  assert.equal(담당자.length, 1);
+  assert.ok(담당자[0].update.name.endsWith('/erp_prices/서류_V~' + ci.name));
+  assert.equal(담당자[0].update.fields.md5.stringValue, 'a');
   assert.equal(쓰기[0].length, 2);
   assert.ok(쓰기[0].every((w) => !w.update.fields.cipl && !w.updateMask.fieldPaths.includes('cipl')));
   assert.deepEqual([...쓰기[1][0].updateMask.fieldPaths], ['cipl']);
@@ -413,11 +421,15 @@ test('임시쓰기_ — 구매사명마다 한 문서 + _목록, 없어진 구�
   const t = gs.임시발주표_([['PO번호', '구매발주명', '구매사명', '단품코드'], ['1', 'a', '가', 'X']]);
   const r = gs.임시쓰기_(t, ['가', '옛곳'], '파일.xlsx', '2026-11-02');
   const names = [...r.writes].map((w) => (w.update ? w.update.name : w.delete).split('/').slice(-2).join('/'));
-  assert.deepEqual(names, ['docs_임시발주/가', 'docs_임시발주/옛곳', 'docs_임시발주/_목록']);
-  assert.ok(r.writes[1].delete);
+  assert.deepEqual(names, ['docs_임시발주/가', 'erp_prices/임시_가', 'docs_임시발주/옛곳', 'erp_prices/임시_옛곳', 'docs_임시발주/_목록']);
+  assert.ok(r.writes[2].delete && r.writes[3].delete);
+  // 단가·금액은 담당자 전용 칸에만
+  const 돈 = gs.임시쓰기_(gs.임시발주표_([['PO번호', '구매사명', '단품코드', '발주수량', '단가', '금액'], ['1', '가', 'X', '3', '777', '2331']]), [], 'f', 't').writes;
+  assert.ok(!/777|2331/.test(JSON.stringify([돈[0], 돈[2]])));
+  assert.ok(/777/.test(JSON.stringify(돈[1])) && /"3"/.test(JSON.stringify(돈[0])));
   const 칸 = r.writes[0].update.fields;
   assert.equal(칸.rows.arrayValue.values[0].mapValue.fields.c.arrayValue.values[0].stringValue, '1');   // 줄은 {c:[…]}
-  assert.equal(r.writes[2].update.fields['사명들'].arrayValue.values[0].mapValue.fields.po.arrayValue.values[0].mapValue.fields.c.arrayValue.values[1].stringValue, 'a');
+  assert.equal(r.writes[4].update.fields['사명들'].arrayValue.values[0].mapValue.fields.po.arrayValue.values[0].mapValue.fields.c.arrayValue.values[1].stringValue, 'a');
 });
 
 test('양식올리기 — 자물쇠, 거래처/대표양식 에 저장(같은 이름은 (2)), 대표양식은 차수 폴더가 아님', () => {
@@ -643,4 +655,24 @@ test('엑셀숨김표_ — xlsx XML 에서 시트마다 숨긴 칸·줄 (시트 
   assert.deepEqual(Object.keys(표['해피코 26-5차 & 발주서'].줄), ['17', '19']);
   assert.deepEqual(Object.keys(표.Sheet2.칸), ['0']);
   assert.deepEqual(Object.keys(gs.엑셀숨김표_({})), []);
+});
+
+test('서류쓰기둘_ — 열린 자리에는 금액·계좌가 없고 수량·코드는 그대로, 온전한 것은 erp_prices (12-23)', () => {
+  const 줄 = (rows) => ({ arrayValue: { values: rows.map((r) => ({ mapValue: { fields: { c: { arrayValue: { values: r.map((v) => ({ stringValue: v })) } } } } })) } });
+  const cipl = { mapValue: { fields: {
+    brief: { mapValue: { fields: { piNo: { stringValue: 'PI-1' }, qty: { doubleValue: 12 }, amount: { doubleValue: 8765.5 }, deposit: { doubleValue: 2629 } } } },
+    items: { arrayValue: { values: [{ mapValue: { fields: { code: { stringValue: 'A_1' }, qty: { doubleValue: 12 }, price: { doubleValue: 730.46 }, amount: { doubleValue: 8765.5 } } } }] } },
+    sheets: { arrayValue: { values: [{ mapValue: { fields: {
+      h: { integerValue: '1' }, f: { integerValue: '2' },
+      rows: 줄([['CODE#', 'Qty', 'PRICE (FOB Qingdao)', '', 'CBM'], ['A_1', '12', '730.46', '731.46', '1.25'], ['TOTAL', '12', '', '8765.5', '1.25'], ['Bank account', '', '', '6222 0000 1111 2222', '']]),
+      위: 줄([['DATE', '2026.10.27'], ['Beneficiary Bank', 'No. 6222000011112222'], ['TOTAL USD 8765.50']]),
+    } } }] } },
+  } } };
+  const 앞 = JSON.stringify(cipl);
+  const [열, 담] = gs.서류쓰기둘_('id', 'm', { cipl, sniff: { mapValue: { fields: { text: { stringValue: '发票 CODE A_1 ¥730.46 8765.50 6222000011112222' } } } } });
+  const 글 = JSON.stringify(열);
+  for (const 돈 of ['730', '731.46', '8765', '2629', '6222']) assert.ok(!글.includes(돈), 돈);
+  for (const 산 of ['A_1', '"12"', '1.25', '2026.10.27', 'PI-1', '发票']) assert.ok(글.includes(산), 산);
+  assert.equal(JSON.stringify(담.update.fields.cipl), 앞);
+  assert.equal(JSON.stringify(cipl), 앞);
 });
