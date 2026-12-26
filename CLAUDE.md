@@ -262,7 +262,7 @@ OCR 탓이 아니었습니다. PDF 글자층(이 맥 311개)도, 구글 문서 �
 - 거래처 박스는 `js/app.js` `첫판거래처` 로 거릅니다(`docsCounts().boxes`). 데모(`?demo=1`)는 거래처가 가명이라 거르지 않습니다. `docs거래처들`(제품관리가 모으는 거래처)은 거르지 않습니다.
 - **첫 판 「견적서」 줄은 지웠습니다 (v0.100.0, 11-02).** 사장님 「견적서박스 삭제해 주세요」. 이름에 견적·报价 든 `docs_files` 목록이던 줄과 그것만 쓰던 `docsOpen견적`·`window.docs견적`·`견적말`·`#dhh-c-quotes`·docsLevel `'quotes'` 를 걷었습니다.
   「견적서 관리」(`docs_quotes`, v0.77.0 — `docsOpen견적관리`·`docs견적서들`·`docs견적고르기`·`docs견적보기`·`docs견적듣기`)는 여태처럼 제품관리 안에 그대로입니다. Firestore·서버는 안 건드렸습니다.
-- 베이지아는 서버 연동 범위(`VENDOR_DIRS`) 밖이라 `@58` 이 자료를 지워 **지금은 박스가 안 섭니다.** 범위에 넣으면 저절로 섭니다.
+- 베이지아는 `@58` 에서 빠졌다가 12-26 에 다시 넣었습니다(맨 아래 「베이지아 정리」).
 - 지운 것: 첫 판 「나머지」 줄 일곱(모든 차수 · 진행 현황 · 차수가 붙지 않은 파일 · 지시 내용 · 코드관리 · 규칙 · 제외함)과 「＋ 새 박스」(첫 판·거래처 판·파일 목록·차수 목록의 점선 칸, 떠 있는 ＋, 만들기 칸).
   따라 지운 코드 — index.html `#docs-orders`·`#docs-codes`·`#docs-fab`·`#docs-sheet`·`#kpis`·`#define`·`#actionBar`·`#assignScrim`(지정 모달)·`#panel`(규칙·제외함 서랍), `docsOpenAll`·`docsOpenRest`·`docsPressChip`·`docsOpenOrders`·`docsOrdersRefresh`·`docsOpenCodes`·`docsCodesRefresh`·`docsMake*`, `DOCS_BOXES` 의 status·loose.
   js/app.js `BOX_CUT`·`BOX_CUTS`(→ `거래처박스()`), `renderKpis`·`renderDefine`·`LOOSE_LABEL`·선택(`toggleSelect`·`paintRow`·`renderActionBar`·`clearSelection`·`state.selected`)·지정(`openAssign`·`saveAssign`·`closeAssign`)·패널(`openPanel`·`renderPanel`·`closePanel`)·`docsNewBox`·`docsAddVendorBox`·`docsCountInVendor`·`docsCountKeyword`·`docsOrders`·`docsCodes`. js/firebase.js `watchOrders`(`wt_dev` 듣기 — 이제 안 읽음)·`saveBox`·`saveRule`·`deleteRule`.
@@ -746,3 +746,17 @@ OCR 탓이 아니었습니다. PDF 글자층(이 맥 311개)도, 구글 문서 �
 - ⚠ 서버 배포본은 12-23 에 **돌던 판(@76)에 이 고침만 얹은 것**입니다. 저장소에 있는 `슬랙_` 은 아직 서버에 없습니다.
 - 발주서 만들기(v0.127.0): 단가·금액 칸과 아래 글 = `erp_prices/발주함_<차수 id>`, 온전한 양식 틀·모양 = `erp_prices/발주양식_<거래처>`. 열린 `docs_발주함` 엔 그 칸이 없고, `docs_발주양식` 은 계좌 줄이 `•`·모양 없음.
   가르기·합치기 = `js/order.js` `함가르기`·`함합치기`·`틀가리기`, 읽고 쓰기 = `js/firebase.js` `발주함읽기`·`발주함쓰기`·`발주양식…`. 승인 안 된 분도 품목·수량은 저장되고 단가·아래 글만 안 됩니다. 양식 올리기는 승인된 로그인만.
+
+## 베이지아 정리 · 제헤우드 박스 점검 (v0.128.0, 12-26)
+
+사장님 「서류관리에 해당 기준으로 베이지아 정리해줘 , 제헤우드 도 구글드라이브에서 파일을 잘 불러와서 해당차수 박스를 잘 생성하는지 봐주고」.
+
+- **서버 `sync.gs`**: `VENDOR_DIRS` 에 베이지아. 서류 절반이 차수 폴더 밖(바로 밑·`포니엘/`)에 있어 `통째거래처_` 만 폴더 전체를 훑습니다. 다른 거래처는 그대로 차수 폴더만.
+  ⚠ 안의 글(sniff)은 여전히 차수 폴더 안에서만 뜹니다 — `포니엘/_talkf_…pdf` 는 계좌가 적힌 송금 영수증이라 열린 자리에 글을 두면 안 됩니다.
+- **차수 = `js/parse.js` `베이지아표`** — 베이지아는 이름에 차수 대신 F-번호·선사 번호만 적습니다. 12-26 에 서류를 열어 번호·수량·송금액·날짜로 맞췄습니다.
+  새 F-번호가 차수 폴더 밖에 오면 표에 한 줄 더합니다. `Zh-26-24`·`제헤우드/분류전` 에 잘못 든 베이지아 서류도 이 표로 제자리에 갑니다. 원본은 안 옮겼습니다.
+- `形式发票和装箱单`(포장명세까지 든 것) = 잔액서류, `形式发票` 만 = 계약금서류. `classify` 와 `이름갈래_` 둘 다.
+- 차수의 해는 24 이상만 — 「…ZH-04-26.03.23」 을 04년 26차로 읽어 「04-26」 박스가 섰습니다. `parseBatch` 와 `차수표_` 둘 다.
+- `제헤우드/분류전` 의 예전 목록(10-30 전, md5 없음)은 크기가 같은 파일의 사본으로 접습니다(`collapse`). 자료는 안 지웠습니다.
+- 점검: 제헤우드 차수 폴더 533개 가운데 33개는 같은 폴더·같은 이름의 쌍둥이라 하나만 남습니다(내용 같음). 문서 id 가 경로라서 그렇습니다.
+- 드라이브에 정말 없는 것: 제헤우드 26-08 발주서, 26-04·05·26·28·33~39 CI. 베이지아 26-01 CI(F-024), 25-5~7 발주서.

@@ -216,7 +216,10 @@ const TEMP_PREFIX = '(vivivic 임시) ';
    10-30 해피코 더함 — 「서류관리 앱에 해피코 박스에 제헤우드와 동일한 방식으로 만들어 주세요」.
    해피코도 차수 폴더(Hp-26-NN)만, 분류전 등은 안 들어갑니다.
    12-23 디엠디자인 더함 — 「서류관리 프로그램에 디엠디자인 박스 만들어서 그들의 형식과 동일하게 넣어」. 차수 폴더(Dm-26-NN)만. */
-const VENDOR_DIRS = ['제헤우드', '해피코', '디엠디자인'];
+const VENDOR_DIRS = ['제헤우드', '해피코', '디엠디자인', '베이지아'];
+/* 12-26 베이지아 더함 — 「서류관리에 해당 기준으로 베이지아 정리해줘」. 서류가 차수 폴더 밖(바로 밑·포니엘/)에도 있어 이 거래처만 폴더 전체를 훑습니다. */
+const 통째거래처_ = ['베이지아'];
+function 통째인가_(v) { return 통째거래처_.indexOf(String(v).normalize('NFC').trim()) >= 0; }
 /* 범위 밖 자료 지우기 — 사장님 10-30 확인:
    「네 현재 서류관리 프로그램 - 견적관리 , 제헤우드 , 해피코 폴더외 자료는 관리하지 않게 해주세요
      이외 자료는 프로그램관련 화이어베이스에서 삭제합니다.」
@@ -246,7 +249,7 @@ function 차수표_(name) {
   if (/第\s*\d{1,2}\s*[-~～]\s*\d{1,2}\s*次/.test(n)) return null;   // 두 차수를 묶은 표기 — 26년 27차가 아닙니다
   const mk = function (y, no) {
     const v = Number(no);
-    if (!(v >= 1 && v <= 60)) return null;
+    if (!(v >= 1 && v <= 60) || Number(y) % 100 < 24) return null;   // 「ZH-04-26.03.23」 은 04년이 아닙니다
     return ('0' + (Number(y) % 100)).slice(-2) + '-' + ('0' + v).slice(-2);
   };
   let m = /(\d{2})\s*-\s*(\d{1,2})\s*차/.exec(n);
@@ -327,10 +330,18 @@ function walk_(folderId, rootName, prefix, depth, out) {
   if (!Object.keys(거래처).length) return;
   // 층: 폴더 id → { path, vendor }. 첫 층은 차수 폴더만. 거래처가 늘어도 층마다 한 번에 묻습니다.
   let 층 = {};
-  listMany_(Object.keys(거래처), true).forEach(function (c) {
-    if (SKIP_DIR.test(c.name) || !차수폴더인가_(c.name)) return;
+  const 통째 = Object.keys(거래처).filter(function (id) { return 통째인가_(거래처[id]); });
+  if (통째.length) listMany_(통째, false).forEach(function (c) {   // 바로 밑 파일
+    if (c.mimeType === FOLDER_MIME) return;
     (c.parents || []).forEach(function (pid) {
-      if (거래처[pid]) 층[c.id] = { path: 거래처[pid] + '/' + c.name, vendor: 거래처[pid] };
+      const f = 거래처[pid] && fileOf_(c, 거래처[pid] + '/' + c.name, 거래처[pid]);
+      if (f) out.push(f);
+    });
+  });
+  listMany_(Object.keys(거래처), true).forEach(function (c) {
+    if (SKIP_DIR.test(c.name)) return;
+    (c.parents || []).forEach(function (pid) {
+      if (거래처[pid] && (통째인가_(거래처[pid]) || 차수폴더인가_(c.name))) 층[c.id] = { path: 거래처[pid] + '/' + c.name, vendor: 거래처[pid] };
     });
   });
   for (let d = 2; d <= MAX_DEPTH && Object.keys(층).length; d++) {
@@ -366,6 +377,7 @@ function 남길거래처인가_(v) {
 /** 올라가 있던 문서 경로가 지금 범위(거래처/차수 폴더/…) 안인가. 경로를 모르면 밖으로 봅니다. */
 function 범위안인가_(path) {
   const 조각 = String(path || '').split('/');
+  if (조각.length > 1 && 통째인가_(조각[0])) return true;
   if (조각.length < 3) return false;
   const 고른 = VENDOR_DIRS.map(function (v) { return v.normalize('NFC'); });
   return 고른.indexOf(조각[0].normalize('NFC').trim()) >= 0 && 차수폴더인가_(조각[1]);
@@ -1147,6 +1159,7 @@ function 이름갈래_(raw) {
   const ext = em ? em[1].toLowerCase() : '';
   if (/선하증권|\b(?:SH|H|M)?BL[-_ \t]*[A-Z0-9]{4,}|\bB\s*\/\s*L\b|提单/i.test(n)) return 'bl';
   if (/영수증|수령증|receipt/i.test(n)) return /잔금|잔액|70\s*%|balance/i.test(n) ? 'balReceipt' : 'piReceipt';
+  if (/形式发票.*装箱单/.test(n)) return 'cipl';
   if (/(?<![A-Za-z])PI(?![A-Za-z])|proforma|形式发票/i.test(n)) return 'pi';
   if (/CI\s*[&＆和]\s*PL|CI\s*_?\s*PL\b|packing\s*list|装箱单|出货明细/i.test(n)) return 'cipl';
   if (/70\s*%/.test(n)) return 'cipl';

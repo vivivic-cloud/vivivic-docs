@@ -143,8 +143,8 @@ test('glossCJK — 중국어 파일명을 대충 풀어준다', () => {
 
 test('buildBatches — 문서번호가 같으면 차수 표기가 없어도 같은 묶음', () => {
   const files = [
-    { name: 'TalkFile_70%-CI,PL-25-181-AMT-12-B포니엘 5차 F-021영수증.pdf', path: 'a/1.pdf', size: 1, vendor: '베이지아' },
-    { name: 'F-021形式发票和装箱单发给客户.pdf', path: 'a/2.pdf', size: 2, vendor: '베이지아' },
+    { name: 'TalkFile_70%-CI,PL-25-181-AMT-12-B포니엘 5차 F-021영수증.pdf', path: 'a/1.pdf', size: 1, vendor: '천진세라믹' },
+    { name: 'F-021形式发票和装箱单发给客户.pdf', path: 'a/2.pdf', size: 2, vendor: '천진세라믹' },
   ];
   const { batches } = buildBatches(files);
   assert.equal(batches.length, 1, '한 묶음으로 모인다');
@@ -207,9 +207,9 @@ test('readCipl — G.W. 와 N.W. 가 뒤바뀌어 있으면 큰 쪽을 총중량
 test('buildBatches — 파일명에 차수가 없으면 서류 안의 날짜로 잇는다', () => {
   const day = (iso) => new Date(iso).getTime();
   const files = [
-    { name: 'TalkFile_PO_poniel 26-05_260825.pdf', path: 'a/1.pdf', size: 1, vendor: '베이지아', mtime: day('2026-08-25') },
+    { name: 'TalkFile_PO_poniel 26-05_260825.pdf', path: 'a/1.pdf', size: 1, vendor: '천진세라믹', mtime: day('2026-08-25') },
     // 파일명엔 차수가 없고, 서류 안에 적힌 인보이스 날짜만 있습니다.
-    { name: 'F-028形式发票.xlsx', path: 'a/2.xlsx', size: 2, vendor: '베이지아', mtime: day('2026-08-30'),
+    { name: 'F-028形式发票.xlsx', path: 'a/2.xlsx', size: 2, vendor: '천진세라믹', mtime: day('2026-08-30'),
       cipl: { invoiceDate: '2026-08-27' } },
   ];
   const { batches } = buildBatches(files);
@@ -1161,4 +1161,30 @@ test('summarize — 빈 차수에도 도면관리 칸이 있다', () => {
   const b = summarize({ id: '가나::26-31', vendor: '가나', batch: '26-31', year: 26, no: 31, docs: [] });
   assert.deepEqual(b.drawing.docs, []);
   assert.equal(b.drawing.label, '도면관리');
+});
+
+/* ── 베이지아 정리 (12-26) ── */
+test('베이지아 — F-번호·선사 번호·송금 영수증을 차수로, 다른 거래처 폴더에 든 것도 찾는다', () => {
+  const f = (path, size) => ({ name: path.split('/').pop(), path, vendor: path.split('/')[0], size, md5: path });
+  const { batches, unassigned } = buildBatches([
+    f('베이지아/F-026形式发票.pdf', 1), f('베이지아/SN-028形式发票.xlsx', 2), f('베이지아/SNKO024260401651 SUR H.pdf', 3),
+    f('베이지아/포니엘/_talkf_wznPs6jLFn_x.pdf', 4), f('베이지아/193.JPG', 5), f('제헤우드/Zh-26-24/TalkFile_F-028形式发票和装箱单.xlsx', 6),
+    f('제헤우드/분류전/TalkFile_PO_poniel 26-03_260514.pdf.pdf', 7), f('제헤우드/Zh-26-24/193.JPG', 8), f('베이지아/F-030形式发票.xlsx', 9),
+  ]);
+  const 본 = batches.flatMap((b) => b.docs.map((d) => `${b.vendor} ${b.batch} ${d.stageKey} ${d.size}`)).sort();
+  assert.deepEqual(본, ['베이지아 26-01 piReceipt 4', '베이지아 26-02 bl 3', '베이지아 26-03 order 7', '베이지아 26-04 pi 1',
+    '베이지아 26-05 cipl 6', '베이지아 26-05 loading 5', '베이지아 26-05 pi 2', '제헤우드 26-24 loading 8']);
+  assert.deepEqual(unassigned.map((d) => d.size), [9]);
+});
+
+test('parseBatch — 「ZH-04-26.03.23」 을 04년 26차로 읽지 않는다', () => {
+  assert.equal(parseBatch('TalkFile_SS)-PI-26-030-AMT-ZH-04-26.03.23.pdf')?.label === '04-26', false);
+});
+
+import { collapse } from '../js/parse.js';
+test('collapse — md5 없는 예전 목록은 크기까지 같은 파일의 사본으로 접는다', () => {
+  const r = collapse([{ name: 'a (1).pdf', path: 'z/a (1).pdf', vendor: 'z', size: 5, display: 'a (1).pdf' },
+    { name: 'a.pdf', path: 'z/1/a.pdf', vendor: 'z', size: 5, md5: 'm', display: 'a.pdf' },
+    { name: 'b.pdf', path: 'z/b.pdf', vendor: 'z', size: 6, display: 'b.pdf' }]);
+  assert.deepEqual(r.map((d) => [d.name, d.copies.length]), [['a.pdf', 1], ['b.pdf', 0]]);
 });

@@ -3033,7 +3033,7 @@ function 차수폴더(b) {
   const 셈 = new Map();
   for (const d of b.docs ?? []) {
     const p = String(d.path ?? '').split('/');
-    if (p.length < 3 || !/^(제헤우드|해피코|디엠디자인)$/.test(p[0].normalize('NFC').trim())) continue;
+    if (p.length < 3 || !/^(제헤우드|해피코|디엠디자인|베이지아)$/.test(p[0].normalize('NFC').trim())) continue;
     if (parseBatch(p[1].replace(/_/g, '-').replace(/(^|[^\d])20(2[4-9])\s*-/g, '$1$2-'))?.label !== b.batch) continue;
     const k = `${p[0]}/${p[1]}`;
     셈.set(k, (셈.get(k) ?? 0) + 1);
@@ -3103,7 +3103,7 @@ function 서랍올리기(b, 폴더, key, 칸) {
    다음 이름은 parse.js 다음차수 — 그 거래처 차수 폴더 중 가장 늦은 것의 꼴로 번호 +1(해가 바뀌면 올해 01).
    폴더 이름은 서버가 드라이브에서 읽어 줍니다(빈 폴더 포함). 그 전에는 서류 경로로 먼저 셉니다.
    바로 만들지 않습니다 — 이름을 보고(고쳐서) 「만들기」. 자물쇠는 올리기와 같습니다(sync.gs 발주하기_). */
-const 발주거래처 = ['제헤우드', '해피코', '디엠디자인'];   // sync.gs VENDOR_DIRS 와 같게
+const 발주거래처 = ['제헤우드', '해피코', '디엠디자인', '베이지아'];   // sync.gs VENDOR_DIRS 와 같게
 
 /* 발주하기는 차수 서랍 틀 그대로 엽니다(11-02 사장님 「빈페이지 입니다. 페이지의 기본틀은 보여주세요」).
    예전엔 이름 칸 하나뿐인 팝업이라, 꺼져 있으면 「꺼짐」 한 줄만 남은 빈 화면이었습니다.

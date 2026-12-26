@@ -183,7 +183,7 @@ const 나무 = {
   s1: ['검수', 'b1', 1], s2: ['사진', 's1', 1], s3: ['더깊이', 's2', 1],
   f1: ['ZH26-13 CI&PL.xlsx', 'b1'], f2: ['a.jpg', 's1'], f3: ['b.jpg', 's2'], f4: ['너무깊음.jpg', 's3'],
   f5: ['ZH26-25 PO.pdf', 'b2'], f6: ['~$잠금.xlsx', 'b3'], f7: ['분류전 CI.xlsx', 'n1'], f8: ['발주.pdf', 'n2'],
-  f9: ['zh 바로밑.pdf', 'zh'], fb: ['bj-26-05 CI.xlsx', 'bj'],
+  f9: ['zh 바로밑.pdf', 'zh'], fb: ['F-025形式发票.xlsx', 'bj'], bp: ['포니엘', 'bj', 1], fp: ['F-021.pdf', 'bp'], tj: ['천진세라믹', 'root', 1], ft: ['x.pdf', 'tj'],
   h1: ['Hp-26-01', 'hp', 1], h2: ['분류전', 'hp', 1],
   hf1: ['HPC-26-1차 _20260106.pdf', 'h1'], hf2: ['HPC-26-13차~16차 수정_20260513.pdf', 'h2'], hf3: ['해피코 바로밑.pdf', 'hp'],
   qf1: ['웨이팡견적비교표.xlsx', 'q', 0, 'application/vnd.ms-excel'], qs: ['웨이팡', 'q', 1],
@@ -191,17 +191,18 @@ const 나무 = {
   qf4: ['그림.png', 'qs', 0, 'image/png'], qmf: ['견적 모음.xlsx', 'qm', 0, 'application/vnd.ms-excel'],
 };
 
-test('walk_ — 제헤우드·해피코 차수 폴더만, 층마다 한 번에 묻는다', () => {
+test('walk_ — 제헤우드·해피코 차수 폴더만, 베이지아는 폴더 전체, 층마다 한 번에 묻는다', () => {
   const { ctx, 부름 } = 가짜드라이브(나무);
   const out = [];
   ctx.walk_('root', '중국', '', 0, out);
   assert.deepEqual(out.map((f) => f.path).sort(), [
     '제헤우드/Zh-26-13/ZH26-13 CI&PL.xlsx', '제헤우드/Zh-26-13/검수/a.jpg', '제헤우드/Zh-26-13/검수/사진/b.jpg',
-    '제헤우드/zh-26-25 (1)/ZH26-25 PO.pdf', '해피코/Hp-26-01/HPC-26-1차 _20260106.pdf']);
+    '제헤우드/zh-26-25 (1)/ZH26-25 PO.pdf', '해피코/Hp-26-01/HPC-26-1차 _20260106.pdf',
+    '베이지아/F-025形式发票.xlsx', '베이지아/포니엘/F-021.pdf'].sort());
   for (const f of out) assert.equal(f.vendor, f.path.split('/')[0]);
-  // 중국 1 · 거래처 둘 자식 1 · 차수 층 1 · 검수 층 1 · 사진 층 1 — 베이지아·분류전·01_발주서 는 안 묻는다
-  assert.equal(부름.length, 5);
-  assert.ok(!부름.some((u) => /'(bj|n1|n2|h2|q|qm|s3)'/.test(decodeURIComponent(u))));
+  // 중국 1 · 베이지아 바로 밑 파일 1 · 거래처들 자식 1 · 차수 층 1 · 검수 층 1 · 사진 층 1 — 천진세라믹·분류전·01_발주서 는 안 묻는다
+  assert.equal(부름.length, 6);
+  assert.ok(!부름.some((u) => /'(tj|n1|n2|h2|q|qm|s3)'/.test(decodeURIComponent(u))));
 });
 
 test('isOrderPdf_ — 해피코 발주서 PDF 를 읽는다(parse.js classify 와 같게)', () => {
@@ -236,7 +237,7 @@ test('sync — 세 폴더 밖 docs_files 는 지우고, 제헤우드·해피코 
   const existing = {
     '제헤우드~Zh-26-13~ZH CI&PL.xlsx': { ...있던(zh, true), path: zh.path },
     '제헤우드~Zh-26-13~지운것.pdf': { name: '지운것.pdf', path: '제헤우드/Zh-26-13/지운것.pdf', vendor: '제헤우드' },
-    '베이지아~bj-26-05~CI.xlsx': { name: 'CI.xlsx', path: '베이지아/bj-26-05/CI.xlsx', vendor: '베이지아' },
+    '천진세라믹~bj-26-05~CI.xlsx': { name: 'CI.xlsx', path: '천진세라믹/bj-26-05/CI.xlsx', vendor: '천진세라믹' },
     '제헤우드~분류전~a.pdf': { name: 'a.pdf', path: '제헤우드/분류전/a.pdf', vendor: '제헤우드' },
   };
   existing['해피코~분류전~b.pdf'] = { name: 'b.pdf', path: '해피코/분류전/b.pdf', vendor: '해피코' };
@@ -244,7 +245,7 @@ test('sync — 세 폴더 밖 docs_files 는 지우고, 제헤우드·해피코 
   existing['(루트)~r.pdf'] = { name: 'r.pdf', path: 'r.pdf', vendor: '(루트)' };
   const { 쓰기, 차례, props } = 가짜sync({ files: [zh], existing });
   assert.deepEqual(쓰기.flat().map((w) => w.delete && w.delete.split('/').pop()).sort(),
-    ['(루트)~r.pdf', '베이지아~bj-26-05~CI.xlsx', '제헤우드~Zh-26-13~지운것.pdf']);
+    ['(루트)~r.pdf', '제헤우드~Zh-26-13~지운것.pdf', '천진세라믹~bj-26-05~CI.xlsx']);
   assert.equal(차례[0], '밖');
   assert.equal(props.dropDone, '1030');
   // 두 번째부터는 다른 컬렉션 지우기를 안 부릅니다
@@ -252,6 +253,8 @@ test('sync — 세 폴더 밖 docs_files 는 지우고, 제헤우드·해피코 
   assert.equal(gs.범위안인가_('제헤우드/zh-26-25 (1)/검수/a.jpg'), true);
   assert.equal(gs.범위안인가_('제헤우드/분류전/a.pdf'), false);
   assert.equal(gs.범위안인가_('천진세라믹/26-03/a.pdf'), false);
+  assert.equal(gs.범위안인가_('베이지아/F-025形式发票.xlsx'), true);
+  assert.equal(gs.범위안인가_('베이지아'), false);
 });
 
 test('밖지우기_ — 다른 거래처 overlay·rules·단품수량·boxes·quotes 를 백업한 뒤 지운다', () => {
@@ -261,16 +264,16 @@ test('밖지우기_ — 다른 거래처 overlay·rules·단품수량·boxes·qu
   const S = (v) => ({ stringValue: v });
   const 문서 = (c, id, f) => ({ name: 'projects/p/databases/(default)/documents/artifacts/vivivic-4b7ef/public/data/' + c + '/' + id, fields: f });
   const 창고 = {
-    docs_overlay: [문서('docs_overlay', 'a', { batchId: S('베이지아::26-05') }), 문서('docs_overlay', 'b', { batchId: S('제헤우드::26-13') }),
+    docs_overlay: [문서('docs_overlay', 'a', { batchId: S('천진세라믹::26-05') }), 문서('docs_overlay', 'b', { batchId: S('제헤우드::26-13') }),
       문서('docs_overlay', 'c', { batchId: S('해피코::26-01') })],
-    docs_rules: [문서('docs_rules', 'r1', { vendor: S('베이지아'), matchType: S('contains'), match: S('BJ') }),
+    docs_rules: [문서('docs_rules', 'r1', { vendor: S('천진세라믹'), matchType: S('contains'), match: S('BJ') }),
       문서('docs_rules', 'r2', { matchType: S('path'), match: S('천진세라믹/26-03/a.pdf') }),
       문서('docs_rules', 'r3', { matchType: S('path'), match: S('제헤우드/분류전/a.pdf') }),
       문서('docs_rules', 'r4', { matchType: S('contains'), match: S('영수증') })],
-    docs_단품수량: [문서('docs_단품수량', '베이지아~A1', { vendor: S('베이지아') }), 문서('docs_단품수량', '제헤우드~Z1', { vendor: S('제헤우드') })],
+    docs_단품수량: [문서('docs_단품수량', '천진세라믹~A1', { vendor: S('천진세라믹') }), 문서('docs_단품수량', '제헤우드~Z1', { vendor: S('제헤우드') })],
     docs_quotes: [문서('docs_quotes', 'qin', { driveId: S('qin') }), 문서('docs_quotes', 'qout', { driveId: S('qout') })],
   };
-  const 박스 = { list: { arrayValue: { values: [{ mapValue: { fields: { vendor: S('베이지아'), name: S('x') } } },
+  const 박스 = { list: { arrayValue: { values: [{ mapValue: { fields: { vendor: S('천진세라믹'), name: S('x') } } },
     { mapValue: { fields: { vendor: S('제헤우드'), name: S('y') } } }] } } };
   const 보냄 = [];
   ctx.UrlFetchApp = { fetch(url, o) {
@@ -291,7 +294,7 @@ test('밖지우기_ — 다른 거래처 overlay·rules·단품수량·boxes·qu
   const 백업 = 보냄.slice(0, -1).flat();
   assert.deepEqual(백업.map((w) => w.update.name.split('/').pop()).sort(), ['1030-boxes-0', '1030-overlay-0', '1030-rules-0', '1030-단품수량-0']);
   const 끝 = 보냄.at(-1);
-  assert.deepEqual(끝.filter((w) => w.delete).map((w) => w.delete.split('/').pop()).sort(), ['a', 'qout', 'r1', 'r2', '베이지아~A1']);
+  assert.deepEqual(끝.filter((w) => w.delete).map((w) => w.delete.split('/').pop()).sort(), ['a', 'qout', 'r1', 'r2', '천진세라믹~A1']);
   const 박스쓰기 = 끝.find((w) => w.update);
   assert.deepEqual(박스쓰기.update.fields.list.arrayValue.values.map((x) => x.mapValue.fields.vendor.stringValue), ['제헤우드']);
 });
@@ -325,7 +328,7 @@ function 가짜서랍({ props = { shareAllow: 'a@b.c', fbKey: 'k' } } = {}) {
   const 차 = new 폴더('Zh-26-29', 제헤);
   const 다른차 = new 폴더('Zh-26-01', 제헤);
   const 분류전 = new 폴더('분류전', 제헤);
-  new 폴더('베이지아', 중국);
+  new 폴더('천진세라믹', 중국);
   new 파일('견적.pdf', 차);
   ctx.findRoot_ = () => 중국;
   ctx.PropertiesService = { getScriptProperties: () => ({ getProperty: (k) => (k in props ? props[k] : null) }) };
@@ -352,7 +355,7 @@ test('서랍 — 자물쇠: shareAllow·fbKey 가 비면 꺼짐, 확인은 로�
 test('서랍 — 범위: 거래처 차수 폴더만, 검수·샘플 밖 하위는 안 됨', () => {
   const { ctx } = 가짜서랍();
   assert.equal(ctx.차수곳_('제헤우드/분류전', ''), null);
-  assert.equal(ctx.차수곳_('베이지아/26-01', ''), null);
+  assert.equal(ctx.차수곳_('천진세라믹/26-01', ''), null);
   assert.equal(ctx.차수곳_('제헤우드/Zh-26-29/x', ''), null);
   assert.equal(ctx.차수곳_('제헤우드/Zh-26-29', '기타'), null);
   assert.equal(ctx.차수곳_('제헤우드/Zh-26-29', '검수').path, '제헤우드/Zh-26-29/검수');   // 없으면 만듦
@@ -380,7 +383,7 @@ test('발주하기 — 자물쇠, 목록(빈 폴더 포함), 같은 차수는 �
   assert.equal(꺼짐.ctx.발주하기_({ 일: '차수목록', vendor: '제헤우드' }).why, 'off');
   assert.equal(꺼짐.불림.표확인, 0);
   const { ctx, 쓰기, 차 } = 가짜서랍();
-  assert.equal(ctx.발주하기_({ 일: '차수목록', vendor: '베이지아' }).why, 'out');
+  assert.equal(ctx.발주하기_({ 일: '차수목록', vendor: '천진세라믹' }).why, 'out');
   assert.deepEqual([...ctx.발주하기_({ 일: '차수목록', vendor: '제헤우드' }).names], ['Zh-26-29', 'Zh-26-01']);
   assert.equal(ctx.발주하기_({ 일: '차수만들기', vendor: '제헤우드', name: '분류전2' }).why, 'bad');
   const 겹 = ctx.발주하기_({ 일: '차수만들기', vendor: '제헤우드', name: 'zh-26-29차' });
@@ -437,7 +440,7 @@ test('양식올리기 — 자물쇠, 거래처/대표양식 에 저장(같은 �
   const { ctx, 쓰기 } = 가짜서랍();
   ctx.Utilities.base64Decode = () => [1, 2, 3];
   ctx.Utilities.newBlob = (b, m, name) => ({ name });
-  assert.equal(ctx.서랍_({ 일: '양식올리기', vendor: '베이지아', name: 'a.xlsx', b64: 'AA' }).why, 'out');
+  assert.equal(ctx.서랍_({ 일: '양식올리기', vendor: '천진세라믹', name: 'a.xlsx', b64: 'AA' }).why, 'out');
   const r = ctx.서랍_({ 일: '양식올리기', vendor: '제헤우드', name: 'a.xlsx', b64: 'AA' });
   assert.equal(r.path, '제헤우드/대표양식/a.xlsx');
   assert.equal(ctx.서랍_({ 일: '양식올리기', vendor: '제헤우드', name: 'a.xlsx', b64: 'AA' }).path, '제헤우드/대표양식/a (2).xlsx');
@@ -609,7 +612,8 @@ test('감지대상_ — 차수 폴더 안, 이름으로 못 가른 엑셀·PDF �
   assert.equal(봄('제헤우드/Zh-26-22/사진.jpg'), false);
   assert.equal(봄('제헤우드/Zh-26-22/검수/x.pdf'), false);      // 폴더가 이김
   assert.equal(봄('제헤우드/대표양식/x.pdf'), false);           // 차수 폴더 밖
-  assert.equal(봄('베이지아/bj-26-02/x.pdf'), false);           // 범위 밖
+  assert.equal(봄('천진세라믹/bj-26-02/x.pdf'), false);           // 범위 밖
+  assert.equal(봄('베이지아/포니엘/_talkf_x.pdf'), false);       // 송금 영수증(계좌) — 차수 폴더 밖은 안을 안 뜬다
   assert.equal(gs.isCipl_('第26-27次出货明细.xlsx'), true);      // 이름으로 갈린 잔액서류는 표를 뜹니다
 });
 

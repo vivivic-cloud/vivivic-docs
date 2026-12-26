@@ -116,6 +116,35 @@ export const VENDOR_ALIAS = {
   ZEHE: '제헤우드',
 };
 
+/* 베이지아(포니엘)는 파일 이름에 차수 대신 자기 번호(F-021)·선사 번호만 적어 보냅니다. 12-26 서류를 하나씩 열어
+   번호·수량·송금액·날짜로 맞춘 표입니다. 새 F-번호가 차수 폴더 밖에 오면 여기 한 줄 더합니다. [번호, 차수, 갈래(이름으로 모를 때만)] */
+const 베이지아표 = [
+  [/(?<![A-Za-z0-9])F-021(?!\d)|SNKO024251202766/, '25-05'],
+  [/(?<![A-Za-z0-9])F-022(?!\d)|SNKO024260100568/, '25-06'],
+  [/(?<![A-Za-z0-9])F-023(?!\d)|SNKO024260202076/, '25-07'],
+  [/_talkf_wzmz5RVWpU_/, '25-07', 'balReceipt'],
+  [/(?<![A-Za-z0-9])F-024(?!\d)|SNKO024260302283/, '26-01'],
+  [/_talkf_wznPs6jLFn_/, '26-01', 'piReceipt'],
+  [/(?<![A-Za-z0-9])F-025(?!\d)|SNKO024260401651/, '26-02'],
+  [/_talkf_wznWcB5VeN_/, '26-02', 'piReceipt'],
+  [/(?<![A-Za-z0-9])F-027(?!\d)|SNKO024260502736/, '26-03'],
+  [/(?<![A-Za-z0-9])F-026(?!\d)|SNKO024260600415/, '26-04'],
+  [/(?<![A-Za-z0-9])S?[FN]-028(?!\d)/, '26-05'],
+  [/^베이지아\/19[2-7]\.JPG$/, '26-05', 'loading'],
+  [/(?<![A-Za-z0-9])F-029(?!\d)/, '26-06'],
+];
+/** 베이지아 서류면 { batch, key }. 다른 거래처 폴더에 잘못 든 것도 찾습니다. 이번 스캔에 베이지아가 없으면 null. */
+function 베이지아찾기(f, vendors) {
+  if (!vendors.includes('베이지아')) return null;
+  const path = `${f.path ?? ''}`.normalize('NFC');
+  const name = normalizeName(f.name);
+  const 줄 = 베이지아표.find(([re]) => re.test(name) || re.test(path));
+  if (!줄 && /poniel|포니엘/i.test(name)) return { batch: null, key: null };   // 포니엘 = 베이지아가 만드는 상품 이름
+  if (!줄 || !(f.vendor === '베이지아' || /形式发票|SNKO|_talkf_/.test(name + path))) return null;
+  const [year, no] = 줄[1].split('-').map(Number);
+  return { batch: { label: 줄[1], year, no }, key: 줄[2] ?? (/SNKO/.test(name) ? 'bl' : null) };
+}
+
 /** 서류 안에 찍혀 오는 상호 → 거래처. 파일명·폴더가 없을 때의 마지막 근거입니다. */
 export const SUPPLIER_ALIAS = [
   [/zehe/i, '제헤우드'],
@@ -203,7 +232,7 @@ export function parseBatch(rawName) {
   function mk(y, no) {
     const year = Number(y) % 100;
     const num = Number(no);
-    if (!Number.isFinite(year) || !Number.isFinite(num) || num < 1 || num > 60) return null;
+    if (!(year >= 24) || !Number.isFinite(num) || num < 1 || num > 60) return null;   // 「ZH-04-26.03.23」 은 04년이 아닙니다
     return { year, no: num, label: `${String(year).padStart(2, '0')}-${String(num).padStart(2, '0')}` };
   }
 }
@@ -229,8 +258,10 @@ export function classify(rawName) {
     return hit('piReceipt', '영수증 (기본 계약금으로 분류)');
   }
 
+  // 5. 베이지아 「F-023形式发票和装箱单」 — 패킹리스트까지 든 것은 선적 때 온 잔액서류입니다(12-26). 形式发票 만이면 계약금서류.
+  if (/形式发票.*装箱单/.test(n)) return hit('cipl', '송장 + 装箱单');
+
   // 2. 계약금서류 — PI 는 패킹리스트보다 먼저 본다.
-  //    "形式发票和装箱单" 처럼 둘 다 적힌 파일은 PI 가 맞다.
   if (/(?<![A-Za-z])PI(?![A-Za-z])|proforma|形式发票/i.test(n)) return hit('pi', 'PI 번호');
 
   // 5. 잔액서류 — CI&PL / 인보이스+패킹
@@ -1184,7 +1215,8 @@ export function buildBatches(files, rules = [], 단서 = {}, 구성일 = {}) {
   const excluded = [];
 
   for (const f of files) {
-    const fromName = parseBatch(f.name);
+    const 베이 = 베이지아찾기(f, vendors);
+    const fromName = parseBatch(f.name) ?? 베이?.batch ?? null;
     const fromPath = fromName ? null : batchFromPath(f.path);
     const parsed = fromName ?? fromPath;
 
@@ -1200,7 +1232,9 @@ export function buildBatches(files, rules = [], 단서 = {}, 구성일 = {}) {
     // 도면은 어느 칸보다 먼저 — 도면 PDF 가 발주서 칸에, 도면 그림이 검수·샘플에 섞이지 않게.
     if (도면인가(f.name, f.path)) cls = { key: DRAWING.key, stage: null, why: '도면' };
 
-    const named = parseVendor(f.name, vendors, f);
+    if (베이?.key && cls.key === 'etc') cls = { key: 베이.key, stage: STAGE_BY_KEY[베이.key].id, why: '베이지아 번호표' };
+
+    const named = 베이 ? '베이지아' : parseVendor(f.name, vendors, f);
     let doc = {
       ...f,
       // 폴더는 사람이 잘못 넣을 수 있습니다. 파일명에 근거가 있으면 그쪽이 이깁니다.
@@ -1451,8 +1485,11 @@ export function dupKey(d) {
 export function collapse(docs) {
   const first = new Map();
   const out = [];
-  for (const d of docs) {
-    const k = dupKey(d);
+  // 예전에 올라가 md5 가 없는 목록(제헤우드/분류전)은 크기까지 같은 파일이 있으면 그 사본입니다.
+  const 크기 = (d) => `${d.vendor ?? ''}|${extOf(d.name ?? '')}|${d.size}`;
+  const 있는 = new Map(docs.filter((d) => d.md5 && d.size).map((d) => [크기(d), dupKey(d)]));
+  for (const d of [...docs].sort((a, b) => !a.md5 - !b.md5)) {
+    const k = (!d.md5 && 있는.get(크기(d))) || dupKey(d);
     const head = first.get(k);
     if (head) {
       head.copies.push(d.path);
