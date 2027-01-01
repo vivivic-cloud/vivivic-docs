@@ -38,10 +38,9 @@
   .vv-sheet td, .vv-sheet th { border:1px solid #ededeb; padding:3px 6px; white-space:nowrap; }
   .vv-sheet tr:nth-child(even) { background:#fafaf9; }
   [hidden] { display: none !important; }
-  /* 표 가로 넘침 — 모든 표가 같이 씁니다(.vv-x 로 감싸면 끝).
-     사장님 10-26 「표만들때 가로스크롤좀 현위치에서 보이게 해주세요 전체화면 스크롤은 좀 만들지 말고」.
-     넘침은 표 상자 안에서만. 막대는 화면 아래에 붙어 따라오고(sticky), 표 끝에 닿으면 표 밑에 섭니다.
-     맥 트랙패드는 기본 막대를 숨기니 기본 막대는 끄고 늘 보이는 막대를 따로 그립니다. */
+  /* 표 가로 넘침 — 모든 표가 같이 씁니다(.vv-x 로 감싸면 끝, 10-26). 넘침은 표 상자 안에서만. 막대는
+     화면 아래에 붙어 따라오고(sticky), 표 끝에 닿으면 표 밑에 섭니다. 맥 트랙패드는 기본 막대를 숨기니
+     기본 막대는 끄고 늘 보이는 막대를 따로 그립니다. */
   .vv-x { overflow-x:auto; overflow-y:hidden; max-width:100%; -webkit-overflow-scrolling:touch;
           scrollbar-width:none; overscroll-behavior-x:contain; }
   .vv-x::-webkit-scrollbar { display:none; }
@@ -162,9 +161,8 @@
   .dpr-pop .dpr-tabs{ display:flex; gap:6px; margin:0 0 14px; }
   .dpr-pop{ --vg-bg:#fff; --vg-ink:#111110; --vg-body:#1A1A19; --vg-muted:#9C9C98; --vg-edge:#E2E2DF; --vg-red:#FF3B30;
     color:var(--vg-body); font:15px/1.45 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",system-ui,sans-serif; }
-  /* 내용보기 ↔ 벤더피아 단품 (v0.87.0). 단추 꼴·점 색은 벤더피아연동 goods.css 그대로
-     (`.vp-goods-list button` · 표 첫 칸 14px·700 · #337ea9 · 올리면 밑줄 · 누른 것 .on).
-     연결 점은 안 그립니다(v0.94.0, 사장님 「이곳에 나타나는 단품버튼에는 연결상황을 보여주는 점표시는 필요 없습니다」). */
+  /* 내용보기 ↔ 벤더피아 단품 (v0.87.0). 단추 꼴·점 색은 벤더피아연동 goods.css 그대로 (`.vp-goods-list
+     button` · 표 첫 칸 14px·700 · #337ea9 · 올리면 밑줄 · 누른 것 .on). 연결 점은 안 그립니다(v0.94.0). */
   .dpr-pop .vpb, .dpr-pop .vp-chips button{ display:inline-block; margin:0; padding:0; border:0; background:none; color:#337ea9;
     font:inherit; font-size:14px; font-weight:700; text-align:left; cursor:pointer; text-decoration:none; }
   .dpr-pop .vp-chips{ display:flex; flex-wrap:wrap; gap:6px 12px; }
@@ -671,8 +669,7 @@
 
 
 <!-- ═══ 작업지시서 자리 ═══════════════════════════════════════════
-     저쪽 코드를 베껴 오지 않습니다. 올라가 있는 것을 그대로 띄웁니다 —
-     사장님이 쓰시던 지시서가 그 자리에 그대로 있습니다. -->
+     저쪽 코드를 베껴 오지 않습니다. 올라가 있는 것을 그대로 띄웁니다 —  -->
 <div id="wo-page">
   <div class="wo-bar">
     <button id="wo-close">← 서류관리</button>
@@ -837,9 +834,8 @@
   }
   window.dprFind = dprFind;
 
-  /* 견적서 관리 — 사장님 10-28 「제품관리 페이지에 견적서를 관리 하는 페이지를 새로 만들어줘」.
-     불러오기(＋)는 드라이브 견적 파일을 골라 글자로 바꿉니다(js/app.js docs견적고르기). 줄을 누르면 그 내용.
-     가격 관리는 아직 없습니다 — 불러오기와 글자 보기까지. */
+  /* 견적서 관리(10-28) — 불러오기(＋)는 드라이브 견적 파일을 골라 글자로 바꿉니다(js/app.js
+     docs견적고르기). 줄을 누르면 그 내용. 가격 관리는 아직 없습니다 — 불러오기와 글자 보기까지. */
   function docsOpen견적관리() {
     docsLevel = 'quote';
     docsVendor = null;

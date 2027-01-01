@@ -142,7 +142,7 @@ test('sync — 지문이 같아도 retryCipl 이 있으면 끝내지 않고 이�
   assert.equal(끝.쓰기.length, 0);
 });
 
-/* 연동 범위 — 제헤우드 차수 폴더 + 중국/견적관리 만(사장님 10-30). 드라이브는 가짜, UrlFetch 수를 셉니다. */
+/* 연동 범위 — 제헤우드 차수 폴더 + 중국/견적관리 만(10-30). 드라이브는 가짜, UrlFetch 수를 셉니다. */
 import { batchFromPath } from '../js/parse.js';
 
 test('차수폴더인가_ — parse.js batchFromPath 와 같은 답 (제헤우드 실물 폴더 이름)', () => {
